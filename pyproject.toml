@@ -4,22 +4,30 @@ version = "0.0.1"
 description = "From basketball game video to scouting report: CV tracking + pick-and-roll coverage detection."
 readme = "README.md"
 requires-python = ">=3.11"
+# Core deps: data, court, plays, report. Light enough for CI.
 dependencies = [
-    "numpy",
-    "pandas",
-    "pyarrow",
-    "scipy",
-    "matplotlib",
-    "opencv-python",
-    "supervision",
-    "ultralytics",
-    "py7zr",
-    "pyyaml",
-    "python-dotenv",
+    "numpy>=2.2",
+    "pandas>=2.2",
+    "pyarrow>=18",
+    "scipy>=1.14",
+    "matplotlib>=3.9",
+    "pillow>=11",
+    "py7zr>=1.0",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# Computer-vision front end (Phase 2). Pulls in torch — install with `uv sync --extra cv`.
+# ultralytics is AGPL-3.0: only cv/detector.py may import it (see CLAUDE.md).
+cv = [
+    "opencv-python>=4.10",
+    "supervision>=0.25",
+    "ultralytics>=8.3",
 ]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "pre-commit", "pip-audit", "jupyter"]
+dev = ["pytest>=8", "ruff>=0.15", "pre-commit>=4", "pip-audit>=2.7", "jupyter>=1.1"]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,3 +46,4 @@ ignore = ["S101"]  # asserts are fine in tests
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["data: needs downloaded SportVU data in data/raw (skipped if missing)"]

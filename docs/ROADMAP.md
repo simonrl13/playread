@@ -21,7 +21,7 @@ top-down animation, and schema validation passes on a full game.
 - [ ] Possession splitting (SportVU events + ball-side logic)
 - [ ] Defender matching per frame (Hungarian assignment on distance, smoothed over time)
 - [ ] Screen detection → table of screens (t0, S, BH, P, side/middle)
-- [ ] PnR filter (screen on the ball handler) 
+- [ ] PnR filter (screen on the ball handler)
 - [ ] Coverage classifier v1: rules from CLAUDE.md, thresholds in `configs/coverage.yaml`
 - [ ] Labeling tool (simple: notebook or tiny Streamlit) to hand-label ~100 PnRs from animations
 - [ ] Evaluate: confusion matrix + accuracy → `docs/RESULTS.md`

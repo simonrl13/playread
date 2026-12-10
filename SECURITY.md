@@ -24,6 +24,12 @@ Keep this file updated whenever a dependency, data source, secret or external se
 - Pin versions in `pyproject.toml` / `uv.lock`. Review new dependencies before adding
   (maintenance, license, download count).
 - Run `pip-audit` (or `uv pip audit` equivalent) before each release/tag.
+- CV dependencies (`ultralytics`, `supervision`, `opencv-python`, and through them `torch`) are
+  an optional extra (`uv sync --extra cv`); CI and the core package don't install them.
+- pre-commit runs `gitleaks` (secrets) and `detect-private-key` on every commit, and
+  `nbstripout` strips notebook outputs. Don't bypass with `--no-verify`.
+- CI (GitHub Actions) uses only official actions (`actions/checkout`, `astral-sh/setup-uv`),
+  `permissions: contents: read`, no secrets.
 - Licenses: `ultralytics` is AGPL-3.0 (see CLAUDE.md — keep detector swappable before any closed
   commercial use). `supervision` is MIT.
 
