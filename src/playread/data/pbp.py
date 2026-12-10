@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from playread.court.spec import NBA, CourtSpec
 from playread.data.possessions import validate_possessions
 from playread.data.schema import BALL
 
@@ -167,13 +168,17 @@ def possessions_from_pbp(events: pd.DataFrame) -> list[_Poss]:
 class _FrameIndex:
     """Game-clock -> frame lookups and player/ball positions for refinement."""
 
-    def __init__(self, tracking: pd.DataFrame):
+    def __init__(self, tracking: pd.DataFrame, spec: CourtSpec = NBA):
         fc = tracking.groupby("frame", sort=True).agg(
             period=("period", "first"), gc=("game_clock", "first")
         )
         self.by_period = {p: g for p, g in fc.groupby("period")}
         ball = tracking[tracking["entity_id"] == BALL]
-        self.ball = ball.set_index("frame")[["x", "y"]]
+        self.ball = ball.set_index("frame")[["x", "y", "z"]]
+        rx = spec.half_length - spec.rim_from_baseline
+        b = self.ball
+        d_rim = np.minimum(np.hypot(b["x"] - rx, b["y"]), np.hypot(b["x"] + rx, b["y"]))
+        self.ball_at_rim = (d_rim < 1.0) & (b["z"] > 2.5)
         pl = tracking[tracking["entity_id"] != BALL]
         self.players = pl.set_index(["entity_id", "frame"])[["x", "y"]].sort_index()
 
@@ -204,25 +209,49 @@ class _FrameIndex:
         return (float(g.index[0]), float(g.index[-1])) if g is not None else (np.nan, np.nan)
 
 
+def shot_release(ix: _FrameIndex, ev: dict, *, touch_dist: float = 1.2) -> float:
+    """Release frame of a field-goal attempt, searched around the play-by-play clock (which
+    lags the release): for the latest ball arrival at a rim that the shooter touched the
+    ball before (since the previous arrival), the shooter's last touch before it.
+    Handles tips/putbacks, where an earlier miss reached the rim first."""
+    w = ix.window(ev["period"], ev["clock"], before=6.0, after=2.0)
+    pid = ev.get("player_id")
+    if not len(w) or not pid:
+        return np.nan
+    touch = ix.ball_dist(pid, w) < touch_dist
+    if not touch.any():
+        return np.nan
+    at_rim = ix.ball_at_rim.reindex(w, fill_value=False).to_numpy()
+    onsets = np.flatnonzero(at_rim & ~np.r_[False, at_rim[:-1]])
+    for k in range(len(onsets) - 1, -1, -1):
+        lo = onsets[k - 1] if k > 0 else -1
+        hits = np.flatnonzero(touch[lo + 1 : onsets[k]])
+        if len(hits):
+            return float(w[lo + 1 + hits[-1]])
+    return float(w[np.flatnonzero(touch)[-1]])  # blocked / airball: last touch in window
+
+
 def event_frame(
     ix: _FrameIndex, ev: dict | None, *, touch_dist: float = 1.2, after: float = np.nan
 ) -> float:
-    """Frame of a play-by-play event. Shots: last frame the shooter touches the ball
-    (release); rebounds: first frame the rebounder touches it after frame `after` (the
-    missed shot), else first frame at the clock."""
+    """Frame of a play-by-play event. Shots: release (see shot_release); rebounds: first
+    frame the rebounder touches the ball after frame `after` (the missed shot); else the
+    first frame at the event's clock."""
     if ev is None:
         return np.nan
     base = ix.at_clock(ev["period"], ev["clock"])
     pid = ev.get("player_id")
-    if ev["msg_type"] in (MADE_FG, MISSED_FG, REBOUND) and pid:
-        is_reb = ev["msg_type"] == REBOUND
-        w = ix.window(ev["period"], ev["clock"], after=1.5 if is_reb else 0.5)
-        if is_reb and not np.isnan(after):
+    if ev["msg_type"] in (MADE_FG, MISSED_FG) and pid:
+        rel = shot_release(ix, ev, touch_dist=touch_dist)
+        return base if np.isnan(rel) else rel
+    if ev["msg_type"] == REBOUND and pid:
+        w = ix.window(ev["period"], ev["clock"], after=1.5)
+        if not np.isnan(after):
             w = w[w > after]
         touch = w[ix.ball_dist(pid, w) < touch_dist]
         if len(touch):
-            return float(touch[0] if is_reb else touch[-1])
-        if is_reb and not np.isnan(after):
+            return float(touch[0])
+        if not np.isnan(after):
             return max(base, after) if not np.isnan(base) else after
     return base
 
@@ -231,13 +260,15 @@ def _last_shot(p: _Poss) -> dict | None:
     return next((a for a in reversed(p.actions) if a["msg_type"] in (MADE_FG, MISSED_FG, FT)), None)
 
 
-def possession_table(events: pd.DataFrame, tracking: pd.DataFrame) -> pd.DataFrame:
+def possession_table(
+    events: pd.DataFrame, tracking: pd.DataFrame, spec: CourtSpec = NBA
+) -> pd.DataFrame:
     """Possessions from play-by-play, with start/terminal/end frames from SportVU tracking."""
     poss = possessions_from_pbp(events)
     teams = sorted({p.team for p in poss})
     if len(teams) != 2:
         raise ValueError(f"expected 2 teams in play-by-play, got {teams}")
-    ix = _FrameIndex(tracking)
+    ix = _FrameIndex(tracking, spec)
     rows = []
     rebound_frames: dict[int, float] = {}  # event_num -> frame, shared by end/start
     for i, p in enumerate(poss):

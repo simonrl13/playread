@@ -1,0 +1,14 @@
+# Possession classification: transition / early_offense / halfcourt.
+# Times are game-clock seconds (stoppages don't count); t is used if there is no game clock.
+ball_control:
+  max_dist: 1.0          # m, player-ball 2D distance to count as holding the ball
+  max_ball_z: 2.5        # m, ball higher than this is in flight (ignored when z is unknown)
+transition:
+  max_time_to_action: 7.0  # s from gaining possession to first shot / turnover / FT
+  max_defenders_back: 4    # "fewer than 5 defenders between ball and basket" at that moment
+  between_tolerance: 0.0   # m; defender is "between" if closer to the rim than the ball (+ tol)
+early_offense:
+  max_first_screen_time: 10.0  # s from gaining possession
+  on_ball_only: false          # true: only ball screens count as "first screen"
+min_tracking_coverage: 0.9     # fraction of 25 Hz frames present, else type = unknown
+attack_side_min_agreement: 0.8 # warn if possessions disagree with the (period, team) majority

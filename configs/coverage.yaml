@@ -1,7 +1,5 @@
 # Thresholds for rule-based PnR coverage detection (meters / seconds). Tune in Phase 1.
-screen:
-  max_screener_speed: 1.0      # m/s, screener roughly stationary
-  max_screener_to_bhd: 1.5     # m, screener close to ball handler's defender
+# Screen detection thresholds live in screens.yaml.
 window_after_screen: 2.0       # s, judge coverage in this window
 drop:
   min_depth_below_screen: 2.5  # m, screener's defender deeper than screen point (toward rim)

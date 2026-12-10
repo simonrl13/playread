@@ -160,6 +160,7 @@ def tracking_for_alignment():
             rows.append((f, gc, eid, team, x, y))
     df = pd.DataFrame(rows, columns=["frame", "game_clock", "entity_id", "team_id", "x", "y"])
     df["period"] = 1
+    df["z"] = 1.0
     return df
 
 
