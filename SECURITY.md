@@ -1,0 +1,48 @@
+# SECURITY.md — playread
+
+Keep this file updated whenever a dependency, data source, secret or external service is added.
+
+## Secrets
+- API keys (Roboflow, Hugging Face, etc.) live only in `.env` (gitignored). `.env.example`
+  lists the names with empty values.
+- Never print keys in notebooks; clear notebook outputs before committing.
+- If a key is ever committed: rotate it immediately, then rewrite history.
+
+## Untrusted inputs
+- **Model weights:** only load weights we trained or that come from official sources
+  (Ultralytics, Roboflow). `.pt` files are pickles and can execute code. For raw
+  `torch.load`, use `weights_only=True`.
+- **SportVU data:** download the raw `.7z` files directly from the GitHub repo
+  (`linouk23/NBA-Player-Movements`) and parse them with our own loader.
+  **Do not** use the Hugging Face loader script that needs `trust_remote_code` / arbitrary code
+  execution.
+- **Downloaded videos/archives:** store under `data/raw/`, treat as data only, never execute
+  anything from them. Extract archives into a fresh directory.
+- **Third-party datasets (Roboflow Universe):** check label quality and license before training.
+
+## Dependencies
+- Pin versions in `pyproject.toml` / `uv.lock`. Review new dependencies before adding
+  (maintenance, license, download count).
+- Run `pip-audit` (or `uv pip audit` equivalent) before each release/tag.
+- Licenses: `ultralytics` is AGPL-3.0 (see CLAUDE.md — keep detector swappable before any closed
+  commercial use). `supervision` is MIT.
+
+## AI-generated code
+Much of this repo is written with Claude Code. Before merging:
+- Read every diff. No unexplained `subprocess`, `eval`, `exec`, `pickle.load` or network calls.
+- Paths come from config/CLI args; no shell string building with user input.
+- Check that tests actually assert something (not just "runs without error").
+
+## Data, rights and privacy
+- Game footage is owned by the league/broadcasters (NBB audiovisual rights are held by
+  Sportradar). Use it for analysis and short demo clips only; never commit or redistribute
+  full games.
+- Tracking data is linked to identifiable athletes. If this becomes a product for clubs:
+  LGPD (Brazil) / GDPR (EU) apply — data processing agreement with the club, store only what's
+  needed, delete on request, no sharing between clubs.
+- Reports for a club are confidential to that club.
+
+## If this becomes a web product (later)
+- Auth on every endpoint; per-club data isolation (tenant id on every query).
+- Upload limits + file type validation for videos; process in a sandboxed worker.
+- No raw footage in public buckets; signed URLs with expiry.

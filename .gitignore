@@ -1,0 +1,29 @@
+# env
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# data, footage, weights — never commit
+data/raw/*
+data/interim/*
+data/processed/*
+!data/**/.gitkeep
+models/*
+!models/.gitkeep
+runs/
+*.mp4
+*.mov
+*.mkv
+*.7z
+*.pt
+*.onnx
+*.engine
+
+# outputs
+reports/
+*.gif
+!docs/assets/*.gif
