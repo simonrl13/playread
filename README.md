@@ -20,9 +20,17 @@ Every metric lives in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Setup
 ```bash
-uv sync
-cp .env.example .env   # add your keys
+uv sync                 # core + dev (add --extra cv for the CV front end: torch, ultralytics)
+uv run pre-commit install
+cp .env.example .env    # add your keys
 uv run pytest
+```
+
+## Try it (NBA SportVU, 2015-16)
+```bash
+# downloads the raw .7z into data/raw/sportvu/, writes reports/animations/<game>_event5.gif
+uv run python scripts/animate_possession.py --game 01.01.2016.CHA.at.TOR --event 5
+uv run python scripts/animate_possession.py --game 0021500492 --event 5   # by game id, once extracted
 ```
 
 ## Data & rights

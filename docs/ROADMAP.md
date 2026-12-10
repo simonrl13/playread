@@ -8,11 +8,11 @@ beats a perfect one after.
 ---
 
 ## Phase 0 — Foundation (days 1–2)
-- [ ] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests)
-- [ ] `court/`: `CourtSpec` (FIBA, NBA) + `draw_court(ax, spec)` with matplotlib
-- [ ] `data/schema.py`: TrackingFrame columns + validation function
-- [ ] `data/sportvu.py`: load one SportVU game (7z JSON) → TrackingFrame (feet → meters, center origin)
-- [ ] `report/animate.py`: animate one possession top-down → mp4/gif
+- [x] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests — not run yet, no remote)
+- [x] `court/`: `CourtSpec` (FIBA, NBA) + `draw_court(ax, spec)` with matplotlib
+- [x] `data/schema.py`: TrackingFrame columns + validation function
+- [x] `data/sportvu.py`: load one SportVU game (7z JSON) → TrackingFrame (feet → meters, center origin)
+- [x] `report/animate.py`: animate one possession top-down → mp4/gif
 
 **Done when:** `python scripts/animate_possession.py --game <id> --event <n>` produces a correct
 top-down animation, and schema validation passes on a full game.
