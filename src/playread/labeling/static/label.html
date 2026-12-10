@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>playread — labelling</title>
+<style>
+  :root { --off:#1f4e9c; --def:#c0392b; --ball:#ff8c00; --hl:#f1c40f; --ink:#222; --mut:#666; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.4 system-ui, sans-serif; color: var(--ink); margin: 0; background: #fafafa; }
+  header { display:flex; gap:16px; align-items:center; padding:8px 16px; background:#fff; border-bottom:1px solid #ddd; }
+  header .tabs button { margin-right:4px; }
+  header .tabs button.on { font-weight:700; background:#222; color:#fff; }
+  main { display:grid; grid-template-columns: minmax(640px, 1fr) 380px; gap:16px; padding:12px 16px; }
+  canvas { width:100%; background:#fff; border:1px solid #ddd; border-radius:4px; }
+  .bar { display:flex; gap:8px; align-items:center; margin-top:6px; }
+  .bar input[type=range] { flex:1; }
+  .timeline { position:relative; height:14px; margin:2px 0 0; }
+  .timeline span { position:absolute; top:0; width:3px; height:14px; transform:translateX(-1px); }
+  aside { background:#fff; border:1px solid #ddd; border-radius:4px; padding:12px; }
+  fieldset { border:1px solid #e3e3e3; border-radius:4px; margin:0 0 10px; padding:6px 10px; }
+  legend { font-weight:600; }
+  label.opt { display:inline-block; margin:2px 10px 2px 0; white-space:nowrap; }
+  .muted { color:var(--mut); font-size:12px; }
+  .marks button { font-size:11px; margin:2px; }
+  .err { color:#b00; min-height:1.2em; }
+  .ok { color:#070; }
+  kbd { border:1px solid #bbb; border-bottom-width:2px; border-radius:3px; padding:0 4px; font-size:11px; }
+  textarea { width:100%; height:48px; }
+  button.primary { background:#1f4e9c; color:#fff; border:0; padding:6px 14px; border-radius:4px; font-weight:600; }
+  button:disabled { opacity:.4; }
+</style>
+</head>
+<body>
+<header>
+  <strong>playread labelling</strong>
+  <span class="tabs" id="tabs"></span>
+  <span id="progress" class="muted"></span>
+  <span id="itemkey"></span>
+  <span style="flex:1"></span>
+  <button id="prev">◀ prev <kbd>,</kbd></button>
+  <button id="next">next ▶ <kbd>.</kbd></button>
+  <button id="nextUn">next unlabelled</button>
+</header>
+<main>
+  <section>
+    <canvas id="court" width="1000" height="560"></canvas>
+    <div class="timeline" id="timeline"></div>
+    <div class="bar">
+      <button id="play">▶ <kbd>space</kbd></button>
+      <input type="range" id="scrub" min="0" max="0" value="0">
+      <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select>×
+      <label class="opt"><input type="checkbox" id="trails" checked> trails</label>
+    </div>
+    <div class="muted" id="clock"></div>
+    <div class="muted">Offense attacks the basket on the right; "left" = offense's left (top of the
+      picture). <kbd>←</kbd>/<kbd>→</kbd> 0.2 s, <kbd>shift</kbd>+arrows 1 s.</div>
+  </section>
+  <aside>
+    <form id="form" autocomplete="off"></form>
+    <div class="err" id="err"></div>
+    <button class="primary" id="save">Save &amp; next <kbd>enter</kbd></button>
+  </aside>
+</main>
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  for (const k of kids) e.append(k);
+  return e;
+};
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "X-Token": TOKEN, "Content-Type": "application/json" } });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error || r.statusText);
+  return body;
+}
+
+let META, MODE, ITEMS = [], IDX = 0, CLIP = null, F = 0, playing = false, lastTs = 0, acc = 0;
+let marks = { ball_screens: [], defense_set_frame: null };
+
+// ---------- court drawing (meters, center origin) ----------
+const cv = $("court"), ctx = cv.getContext("2d");
+let S = 1, OX = 0, OY = 0;
+function setupScale(c) {
+  const m = 1.2;
+  S = Math.min(cv.width / (c.length + 2 * m), cv.height / (c.width + 2 * m));
+  OX = cv.width / 2; OY = cv.height / 2;
+}
+const P = (x, y) => [OX + x * S, OY - y * S];  // +y (offense's left) drawn at the top
+function line(pts) { ctx.beginPath(); pts.forEach(([x, y], i) => { const [u, v] = P(x, y); i ? ctx.lineTo(u, v) : ctx.moveTo(u, v); }); ctx.stroke(); }
+function circle(x, y, r, fill) { const [u, v] = P(x, y); ctx.beginPath(); ctx.arc(u, v, r * S, 0, 2 * Math.PI); fill ? (ctx.fillStyle = fill, ctx.fill()) : ctx.stroke(); }
+function drawCourt(c) {
+  const L = c.half_length, W = c.half_width;
+  ctx.fillStyle = "#f3e3c3"; const [a, b] = P(-L, W); ctx.fillRect(a, b, c.length * S, c.width * S);
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 1.5;
+  line([[-L, -W], [L, -W], [L, W], [-L, W], [-L, -W]]); line([[0, -W], [0, W]]);
+  circle(0, 0, c.center_circle_radius);
+  for (const s of [-1, 1]) {
+    const bx = s * L, rx = s * (L - c.rim_from_baseline), kw = c.key_width / 2, ftx = s * (L - c.key_length);
+    line([[bx, -kw], [ftx, -kw], [ftx, kw], [bx, kw]]);
+    circle(ftx, 0, c.ft_circle_radius);
+    const dx = Math.sqrt(c.three_pt_radius ** 2 - c.three_pt_corner ** 2);
+    line([[bx, c.three_pt_corner], [rx - s * dx, c.three_pt_corner]]);
+    line([[bx, -c.three_pt_corner], [rx - s * dx, -c.three_pt_corner]]);
+    const th = Math.asin(c.three_pt_corner / c.three_pt_radius), arc = [];
+    for (let i = 0; i <= 40; i++) { const t = -th + (2 * th * i) / 40; arc.push([rx - s * c.three_pt_radius * Math.cos(t), c.three_pt_radius * Math.sin(t)]); }
+    line(arc);
+    const bb = s * (L - c.backboard_from_baseline);
+    line([[bb, -c.backboard_width / 2], [bb, c.backboard_width / 2]]);
+    ctx.strokeStyle = "#d35400"; circle(rx, 0, c.rim_radius); ctx.strokeStyle = "#333";
+  }
+}
+
+// ---------- clip rendering ----------
+const COLORS = { off: getComputedStyle(document.documentElement).getPropertyValue("--off").trim(), def: "#c0392b", ball: "#ff8c00" };
+function draw() {
+  if (!CLIP) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  drawCourt(CLIP.court);
+  const fr = CLIP.frames[F], tlen = Math.round(CLIP.hz * 1.0);
+  if (CLIP.screen_xy && CLIP.t0 !== null && Math.abs(fr - CLIP.t0) <= CLIP.hz) {
+    const [u, v] = P(...CLIP.screen_xy); ctx.fillStyle = "#111"; ctx.font = "bold 16px sans-serif"; ctx.fillText("✕ screen", u - 8, v + 5);
+  }
+  for (const e of CLIP.entities) {
+    if ($("trails").checked && (e.side === "ball" || CLIP.mode === "possessions" || e.role)) {
+      ctx.strokeStyle = COLORS[e.side]; ctx.globalAlpha = 0.45; ctx.lineWidth = e.side === "ball" ? 1.5 : 2.5;
+      const pts = []; for (let i = Math.max(0, F - tlen); i <= F; i++) if (e.x[i] !== null) pts.push([e.x[i], e.y[i]]);
+      if (pts.length > 1) line(pts);
+      ctx.globalAlpha = 1; ctx.lineWidth = 1.5;
+    }
+  }
+  for (const e of CLIP.entities) {
+    const x = e.x[F], y = e.y[F]; if (x === null || y === null) continue;
+    if (e.side === "ball") continue;
+    if (e.role) { ctx.strokeStyle = "#f1c40f"; ctx.lineWidth = 4; circle(x, y, 0.75); ctx.lineWidth = 1.5; }
+    circle(x, y, 0.55, COLORS[e.side]);
+    const [u, v] = P(x, y); ctx.fillStyle = "#fff"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText(e.jersey || "?", u, v + 4);
+    if (e.role) { ctx.fillStyle = "#111"; ctx.font = "bold 12px sans-serif"; ctx.fillText(e.role, u, v - 0.9 * S); }
+  }
+  const b = CLIP.entities.find((e) => e.side === "ball");
+  if (b && b.x[F] !== null) { const z = b.z[F] || 0; circle(b.x[F], b.y[F], 0.22 + 0.05 * Math.min(z, 4), COLORS.ball); }
+  ctx.textAlign = "left";
+  const gc = CLIP.game_clock[F], sc = CLIP.shot_clock[F];
+  const mmss = gc === null || gc === undefined ? "" : `${String(Math.floor(gc / 60)).padStart(2, "0")}:${(gc % 60).toFixed(1).padStart(4, "0")}`;
+  let rel = `${((fr - CLIP.frames[0]) / CLIP.hz).toFixed(1)} s into clip`;
+  if (CLIP.t0 !== null) { const d = (fr - CLIP.t0) / CLIP.hz; rel = `t0 ${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} s`; }
+  $("clock").textContent = `Q${CLIP.period}  ${mmss}  shot ${sc ?? "–"}  ·  ${rel}  ·  ${CLIP.offense} (blue) offense vs ${CLIP.defense} (red)  ·  frame ${fr}`;
+  $("scrub").value = F;
+}
+function tick(ts) {
+  if (playing && CLIP) {
+    const dt = lastTs ? (ts - lastTs) / 1000 : 0; acc += dt * CLIP.hz * parseFloat($("speed").value);
+    const step = Math.floor(acc); acc -= step;
+    if (step) { F = Math.min(F + step, CLIP.frames.length - 1); if (F === CLIP.frames.length - 1) setPlaying(false); draw(); }
+  }
+  lastTs = ts; requestAnimationFrame(tick);
+}
+function setPlaying(p) { playing = p; acc = 0; $("play").firstChild.textContent = p ? "❚❚ " : "▶ "; }
+function frameIndex(f) { const i = CLIP.frames.indexOf(f); return i < 0 ? 0 : i; }
+function drawTimeline() {
+  const tl = $("timeline"); tl.replaceChildren();
+  const n = CLIP.frames.length - 1 || 1;
+  const put = (f, color, title) => { const s = el("span", { title }); s.style.left = `${(100 * frameIndex(f)) / n}%`; s.style.background = color; tl.append(s); };
+  if (CLIP.t0 !== null) put(CLIP.t0, "#111", "detected screen (t0)");
+  for (const f of marks.ball_screens) put(f, "#1f4e9c", "your ball screen");
+  if (marks.defense_set_frame !== null) put(marks.defense_set_frame, "#c0392b", "your 'defense set'");
+}
+
+// ---------- forms ----------
+function radios(name, options, value, legend, hint = "") {
+  const fs = el("fieldset", {}, el("legend", { textContent: legend }));
+  options.forEach((o, i) => {
+    const r = el("input", { type: "radio", name, value: o, checked: o === value });
+    fs.append(el("label", { className: "opt" }, r, ` ${o.replaceAll("_", " ")}${hint && i < 9 ? ` (${i + 1})` : ""}`));
+  });
+  return fs;
+}
+const val = (name) => { const r = document.querySelector(`input[name=${name}]:checked`); return r ? r.value : null; };
+function buildForm(existing) {
+  const f = $("form"); f.replaceChildren(); const v = META.vocab; const ex = existing || {};
+  if (MODE === "possessions") {
+    marks = { ball_screens: [...(ex.ball_screens || [])], defense_set_frame: ex.defense_set_frame ?? null };
+    f.append(radios("possession_type", v.possession_types, ex.possession_type, "Possession type", "keys"));
+    f.append(el("p", { className: "muted", textContent: "transition = shot/turnover before the defense is set, or a numbers advantage at half court that is used · early offense = first ball screen before the defense is set · backcourt = ends before crossing half court" }));
+    const ds = el("fieldset", {}, el("legend", { textContent: "Defense set" }));
+    const never = el("input", { type: "checkbox", id: "never", checked: !!ex.defense_never_set });
+    ds.append(el("button", { type: "button", textContent: "mark current frame (D)", onclick: markSet }), " ",
+      el("span", { id: "setv", textContent: marks.defense_set_frame ?? "—" }), el("br"),
+      el("label", { className: "opt" }, never, " never set before the shot/turnover"));
+    f.append(ds);
+    const bs = el("fieldset", {}, el("legend", { textContent: "Ball screens (every on-ball screen)" }));
+    bs.append(el("button", { type: "button", textContent: "add at current frame (S)", onclick: markScreen }), el("div", { className: "marks", id: "marks" }));
+    f.append(bs);
+  } else {
+    f.append(radios("is_pnr", v.is_pnr, ex.is_pnr, "Is this a real pick-and-roll? (BH / S / BHD / SD as ringed)"));
+    f.append(radios("coverage", v.coverages, ex.coverage, "Coverage"));
+    f.append(radios("outcome", v.outcomes, ex.outcome, "Outcome"));
+    f.append(radios("shot_zone", v.shot_zones, ex.shot_zone, "Shot zone (shot outcomes only)"));
+    f.append(el("p", { className: "muted", textContent: "drop: SD stays between screen and rim · hedge: SD steps up to the ball then recovers · switch: BHD takes S, SD takes BH · blitz: both on BH · ice: BHD denies the screen, forces baseline" }));
+  }
+  f.append(el("fieldset", {}, el("legend", { textContent: "Notes" }), el("textarea", { id: "notes", value: ex.notes || "", maxLength: 500 })));
+  renderMarks();
+}
+function renderMarks() {
+  if (MODE !== "possessions") { drawTimeline(); return; }
+  const m = $("marks"); m.replaceChildren();
+  for (const f of marks.ball_screens) {
+    m.append(el("button", { type: "button", textContent: `frame ${f} ✕`, title: "click to remove", onclick: () => { marks.ball_screens = marks.ball_screens.filter((x) => x !== f); renderMarks(); } }));
+  }
+  $("setv").textContent = marks.defense_set_frame ?? "—";
+  drawTimeline();
+}
+function markSet() { marks.defense_set_frame = CLIP.frames[F]; $("never").checked = false; renderMarks(); }
+function markScreen() { const f = CLIP.frames[F]; if (!marks.ball_screens.includes(f)) marks.ball_screens.push(f); marks.ball_screens.sort((a, b) => a - b); renderMarks(); }
+function collect() {
+  const notes = $("notes").value;
+  if (MODE === "possessions") return { possession_type: val("possession_type"), defense_set_frame: marks.defense_set_frame, defense_never_set: $("never").checked, ball_screens: marks.ball_screens, notes };
+  return { is_pnr: val("is_pnr"), coverage: val("coverage"), outcome: val("outcome"), shot_zone: val("shot_zone"), notes };
+}
+
+// ---------- navigation ----------
+async function loadMode(mode) {
+  MODE = mode;
+  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.mode === mode);
+  ITEMS = await api(`/api/items?mode=${mode}`);
+  const first = ITEMS.findIndex((i) => !i.labeled);
+  await show(first < 0 ? 0 : first);
+}
+async function show(i) {
+  if (!ITEMS.length) return;
+  IDX = (i + ITEMS.length) % ITEMS.length; $("err").textContent = "";
+  CLIP = await api(`/api/item?mode=${MODE}&key=${encodeURIComponent(ITEMS[IDX].key)}`);
+  setupScale(CLIP.court);
+  $("scrub").max = CLIP.frames.length - 1;
+  F = CLIP.t0 !== null ? Math.max(0, frameIndex(CLIP.t0) - 2 * CLIP.hz) : 0;
+  buildForm(CLIP.existing); setPlaying(false); draw();
+  const done = ITEMS.filter((x) => x.labeled).length;
+  $("progress").textContent = `${MODE}: ${done}/${ITEMS.length} labelled`;
+  $("itemkey").textContent = `#${IDX + 1}  ${CLIP.key}${ITEMS[IDX].labeled ? "  (labelled — editing)" : ""}`;
+}
+async function save() {
+  try {
+    await api("/api/label", { method: "POST", body: JSON.stringify({ mode: MODE, key: CLIP.key, labels: collect() }) });
+    ITEMS[IDX].labeled = true;
+    const nxt = ITEMS.findIndex((x, j) => j > IDX && !x.labeled);
+    await show(nxt < 0 ? IDX + 1 : nxt);
+  } catch (e) { $("err").textContent = e.message; }
+}
+
+// ---------- events ----------
+$("play").onclick = () => { if (F >= CLIP.frames.length - 1) F = 0; setPlaying(!playing); };
+$("scrub").oninput = (e) => { F = +e.target.value; setPlaying(false); draw(); };
+$("trails").onchange = draw;
+$("prev").onclick = () => show(IDX - 1);
+$("next").onclick = () => show(IDX + 1);
+$("nextUn").onclick = () => { const j = ITEMS.findIndex((x, k) => k > IDX && !x.labeled); show(j < 0 ? ITEMS.findIndex((x) => !x.labeled) : j); };
+$("save").onclick = save;
+document.addEventListener("keydown", (e) => {
+  if (!CLIP || e.target.tagName === "TEXTAREA") return;
+  const k = e.key;
+  if (k === " ") { e.preventDefault(); $("play").click(); }
+  else if (k === "ArrowRight" || k === "ArrowLeft") { e.preventDefault(); const d = (e.shiftKey ? 25 : 5) * (k === "ArrowRight" ? 1 : -1); F = Math.max(0, Math.min(CLIP.frames.length - 1, F + d)); setPlaying(false); draw(); }
+  else if (k === "Enter") { e.preventDefault(); save(); }
+  else if (k === ",") show(IDX - 1);
+  else if (k === ".") show(IDX + 1);
+  else if (MODE === "possessions" && (k === "s" || k === "S")) markScreen();
+  else if (MODE === "possessions" && (k === "d" || k === "D")) markSet();
+  else if (MODE === "possessions" && /^[1-9]$/.test(k)) { const o = META.vocab.possession_types[+k - 1]; const r = o && document.querySelector(`input[name=possession_type][value=${o}]`); if (r) r.checked = true; }
+});
+
+(async () => {
+  try {
+    META = await api("/api/meta");
+    document.title = `playread — labelling ${META.game_id}`;
+    for (const m of META.modes) { const b = el("button", { textContent: m, onclick: () => loadMode(m) }); b.dataset.mode = m; $("tabs").append(b); }
+    if (META.modes.length) await loadMode(META.modes[0]);
+    requestAnimationFrame(tick);
+  } catch (e) { $("err").textContent = `${e.message} — open the exact URL printed by scripts/label.py (it carries the session token).`; }
+})();
+</script>
+</body>
+</html>
