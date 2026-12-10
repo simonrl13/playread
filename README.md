@@ -33,6 +33,21 @@ uv run python scripts/animate_possession.py --game 01.01.2016.CHA.at.TOR --event
 uv run python scripts/animate_possession.py --game 0021500492 --event 5   # by game id, once extracted
 ```
 
+**mp4 output** needs [ffmpeg](https://ffmpeg.org/) on your `PATH` (GIF works without it):
+```bash
+winget install Gyan.FFmpeg     # Windows  (macOS: brew install ffmpeg; Ubuntu: apt install ffmpeg)
+ffmpeg -version                # open a new terminal first, then check
+uv run python scripts/animate_possession.py --game 01.01.2016.CHA.at.TOR --event 5 --out reports/animations/ev5.mp4
+```
+
+## GPU
+`uv sync --extra cv` installs PyTorch from the CUDA 12.8 wheel index (`cu128`) on Windows/Linux:
+needed for Blackwell cards (RTX 50xx, `sm_120`). Check it with:
+```bash
+uv run python scripts/check_gpu.py   # prints GPU, arch, and runs a test matmul
+```
+Local GPU (RTX 5050, 8 GB) is for inference and small fine-tunes; bigger training runs go to Colab.
+
 ## Data & rights
 No footage, datasets or weights are stored in this repo. Game footage belongs to its rights
 holders and is only used for analysis. See [SECURITY.md](SECURITY.md).
