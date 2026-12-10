@@ -6,6 +6,7 @@ Works on any TrackingFrame (SportVU or CV): it only uses the schema columns, plu
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +30,18 @@ BALL_COLOR = "#ff8c00"
 class TeamStyle:
     label: str
     color: str
+
+
+@dataclass(frozen=True)
+class Marker:
+    """A labeled point drawn while start_frame <= frame <= end_frame (e.g. a screen point)."""
+
+    x: float
+    y: float
+    label: str
+    start_frame: int
+    end_frame: int
+    color: str = "#111111"
 
 
 def _team_styles(df: pd.DataFrame, styles: dict[str, TeamStyle] | None) -> dict[str, TeamStyle]:
@@ -64,11 +77,18 @@ def animate_frames(
     title: str = "",
     trail: int = 12,
     dpi: int = 90,
+    highlights: dict[str, str] | None = None,
+    markers: list[Marker] | None = None,
+    frame_text: Callable[[int], str] | None = None,
 ) -> Path:
     """Render `df` (one TrackingFrame slice) to `out_path` (.gif, or .mp4 if ffmpeg exists).
 
     `stride` keeps every n-th frame (SportVU is 25 Hz; stride 2 at 12.5 fps = real time).
+    `highlights` maps entity_id -> label (ring + tag), `markers` adds labeled points for a
+    frame range, `frame_text(frame)` adds a line under the caption.
     """
+    highlights = highlights or {}
+    markers = markers or []
     out_path = Path(out_path)
     if out_path.suffix == ".gif":
         writer = animation.PillowWriter(fps=fps)
@@ -98,6 +118,10 @@ def animate_frames(
     players = ax.scatter([], [], s=260, edgecolors="white", linewidths=1, zorder=3)
     ball = ax.scatter([], [], s=80, color=BALL_COLOR, edgecolors="black", zorder=5)
     (ball_trail,) = ax.plot([], [], color=BALL_COLOR, lw=1.5, alpha=0.6, zorder=4)
+    rings = ax.scatter(
+        [], [], s=520, facecolors="none", edgecolors="#f1c40f", linewidths=2.5, zorder=2
+    )
+    marker_art = ax.scatter([], [], s=140, marker="X", color="#111111", zorder=6)
     labels: list = []
     ball_hist: list[tuple[float, float]] = []
 
@@ -114,6 +138,30 @@ def animate_frames(
             labels.append(
                 ax.text(x, y, txt, ha="center", va="center", color="white", fontsize=7, zorder=4)
             )
+        hl = pl[pl["entity_id"].isin(list(highlights))]
+        rings.set_offsets(hl[["x", "y"]].to_numpy() if len(hl) else np.empty((0, 2)))
+        for x, y, e in hl[["x", "y", "entity_id"]].itertuples(index=False):
+            labels.append(
+                ax.text(
+                    x,
+                    y + 0.85,
+                    highlights[e],
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                    fontweight="bold",
+                    color="#111111",
+                    zorder=7,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="#f1c40f", ec="none", alpha=0.9),
+                )
+            )
+        f_now = frames[i]
+        live = [m for m in markers if m.start_frame <= f_now <= m.end_frame]
+        marker_art.set_offsets([[m.x, m.y] for m in live] if live else np.empty((0, 2)))
+        for m in live:
+            labels.append(
+                ax.text(m.x, m.y - 0.9, m.label, ha="center", va="top", fontsize=8, zorder=7)
+            )
         b = fr[fr["team_id"] == BALL]
         if i == 0:
             ball_hist.clear()
@@ -127,8 +175,11 @@ def animate_frames(
             ball.set_offsets(np.empty((0, 2)))
         h = ball_hist[-trail:]
         ball_trail.set_data([p[0] for p in h], [p[1] for p in h])
-        caption.set_text(_caption(fr))
-        return [players, ball, ball_trail, caption, *labels]
+        text = _caption(fr)
+        if frame_text is not None:
+            text += "\n" + frame_text(int(f_now))
+        caption.set_text(text)
+        return [players, ball, ball_trail, caption, rings, marker_art, *labels]
 
     anim = animation.FuncAnimation(fig, update, frames=len(frames), interval=1000 / fps)
     out_path.parent.mkdir(parents=True, exist_ok=True)

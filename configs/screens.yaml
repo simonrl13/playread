@@ -4,6 +4,7 @@ screener:
   max_speed: 1.0               # m/s, screener roughly stationary
   max_dist_to_screenee_defender: 1.5  # m, screener in contact with the screenee's defender
   max_dist_to_rim: 11.0        # m, frontcourt screens only
+  min_dist_to_rim: 3.0         # m, closer = scrum under the rim, not a screen
 screenee:
   max_dist_to_screener: 2.5    # m, screenee runs past the screener this close
   min_speed: 1.0               # m/s, screenee moving
@@ -12,6 +13,7 @@ event:
   min_frames: 3                # condition must hold this many frames
   max_gap_frames: 3            # merge runs separated by short gaps
   dedupe_s: 1.5                # same screener within this window -> one screen
+  live_ball_only: true         # drop screens while the game clock is stopped (pre-inbound)
 defender_matching:             # Franks et al. 2015: defender guards a point between man, ball, rim
   w_offense: 0.62
   w_ball: 0.11
@@ -19,6 +21,8 @@ defender_matching:             # Franks et al. 2015: defender guards a point bet
   smooth_frames: 13            # rolling mode over per-frame Hungarian assignments
   pre_screen_lag_s: 0.5        # screenee's defender = the one guarding him this long before t0
 on_ball:
-  holder_window_s: 0.5         # screenee held the ball within +-this of t0 -> ball screen (PnR)
+  holder_window_s: 0.5         # window *before* t0 in which the screenee must have the ball ...
+  min_hold_fraction: 0.6       # ... for at least this fraction of frames (dribbling counts)
+  min_dist_to_rim: 4.5         # m, ball screens closer to the rim aren't counted as PnR
 location:
   middle_half_width: 2.45      # m, |y| below this = middle (key half width, FIBA)

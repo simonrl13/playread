@@ -11,36 +11,14 @@ data/raw/sportvu/ if missing) or a 10-digit game id that has already been extrac
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
 from playread.court import NBA
 from playread.data import sportvu
-from playread.data.download import download_sportvu_game, validate_game_stem
+from playread.data.games import ROOT, resolve_game_json
 from playread.data.schema import validate
 from playread.report.animate import TeamStyle, animate_frames
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def resolve_game_json(game: str, raw_dir: Path, interim_dir: Path, download: bool) -> Path:
-    if re.fullmatch(r"\d{10}", game):
-        hits = sorted(interim_dir.glob(f"*/{game}.json"))
-        if not hits:
-            sys.exit(
-                f"game id {game} not found under {interim_dir}; "
-                "pass the archive name (e.g. 01.01.2016.CHA.at.TOR) the first time"
-            )
-        return hits[0]
-    stem = validate_game_stem(game)
-    archive = raw_dir / f"{stem}.7z"
-    if not archive.exists():
-        if not download:
-            sys.exit(f"{archive} not found (and --no-download given)")
-        print(f"downloading {stem}.7z ...")
-        download_sportvu_game(stem, raw_dir)
-    return sportvu.extract_archive(archive, interim_dir)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -55,7 +33,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--no-download", action="store_true")
     args = ap.parse_args(argv)
 
-    path = resolve_game_json(args.game, args.raw_dir, args.interim_dir, not args.no_download)
+    try:
+        path = resolve_game_json(args.game, args.raw_dir, args.interim_dir, not args.no_download)
+    except (FileNotFoundError, ValueError) as e:
+        sys.exit(str(e))
     game = sportvu.read_game(path)
     df = validate(sportvu.event_frame(game, args.event), spec=NBA)
 

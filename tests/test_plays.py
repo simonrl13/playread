@@ -282,3 +282,34 @@ def test_transition_rates():
 def test_follow_helper():
     assert follow(still(1.0, 2.0))(0.0) == (1.0, 2.0, 1.0)
     assert make_tracking({}, {}, lambda t: (0, 0, 0), 0.04)["frame"].nunique() == 2
+
+
+def test_catch_after_screen_is_off_ball():
+    trk, off, _ = pnr_scene()
+    ball = trk["entity_id"] == "ball"
+    before_catch = ball & (trk["t"] < 1.7)  # screen at t=1.5, catch at 1.7
+    trk.loc[before_catch, ["x", "y"]] = [2.0, -6.0]  # o4 holds it until then
+    sc = detect_screens(view_of(trk), ScreenConfig())
+    assert len(sc) == 1 and not bool(sc.iloc[0].on_ball)
+
+
+def test_no_screen_while_clock_stopped():
+    trk, _, _ = pnr_scene()
+    trk["game_clock"] = 600.0
+    assert len(detect_screens(view_of(trk), ScreenConfig())) == 0
+
+
+def test_no_screen_under_the_rim():
+    trk, _, _ = pnr_scene()
+    players = trk["entity_id"] != "ball"
+    trk.loc[:, "x"] = trk["x"] + 5.7  # screener now 2.2 m from the rim
+    assert players.any()
+    assert len(detect_screens(view_of(trk), ScreenConfig())) == 0
+
+
+def test_catch_just_before_screen_is_off_ball():
+    trk, _, _ = pnr_scene()
+    ball = trk["entity_id"] == "ball"
+    trk.loc[ball & (trk["t"] < 1.4), ["x", "y"]] = [2.0, -6.0]  # caught 0.1 s before t0
+    sc = detect_screens(view_of(trk), ScreenConfig())
+    assert len(sc) == 1 and not bool(sc.iloc[0].on_ball)

@@ -22,6 +22,7 @@ class ScreenerConfig:
     max_speed: float = 1.0
     max_dist_to_screenee_defender: float = 1.5
     max_dist_to_rim: float = 11.0
+    min_dist_to_rim: float = 3.0
 
 
 @dataclass(frozen=True)
@@ -36,11 +37,14 @@ class EventConfig:
     min_frames: int = 3
     max_gap_frames: int = 3
     dedupe_s: float = 1.5
+    live_ball_only: bool = True
 
 
 @dataclass(frozen=True)
 class OnBallConfig:
     holder_window_s: float = 0.5
+    min_hold_fraction: float = 0.6
+    min_dist_to_rim: float = 4.5
 
 
 @dataclass(frozen=True)
@@ -91,6 +95,11 @@ def _runs(mask: np.ndarray, max_gap: int, min_len: int) -> list[tuple[int, int]]
     return [(a, b) for a, b in runs if b - a + 1 >= min_len]
 
 
+def _clock_running(view: PossessionView, i: int, half: int = 5) -> bool:
+    lo, hi = max(i - half, 0), min(i + half, len(view.frames) - 1)
+    return bool(view.elapsed[hi] - view.elapsed[lo] > 0.5 * (view.t[hi] - view.t[lo]))
+
+
 def detect_screens(
     view: PossessionView,
     cfg: ScreenConfig,
@@ -132,6 +141,7 @@ def detect_screens(
                     & (d_se < cfg.screenee.max_dist_to_screener)
                     & (sp[:, e] > cfg.screenee.min_speed)
                     & (rim_d[:, s] < cfg.screener.max_dist_to_rim)
+                    & (rim_d[:, s] >= cfg.screener.min_dist_to_rim)
                 )
             cond[:first_index] = False
             for a, b in _runs(cond, cfg.event.max_gap_frames, cfg.event.min_frames):
@@ -147,8 +157,15 @@ def detect_screens(
                 after = (view.off[hi, e] - view.off[i0, s]) @ u
                 if not (before < 0 < after):
                     continue
-                win = slice(max(i0 - hw, 0), min(i0 + hw, F - 1) + 1)
-                on_ball = bool(((h_team[win] == "off") & (h_idx[win] == e)).any())
+                if cfg.event.live_ball_only and not _clock_running(view, i0):
+                    continue  # dead ball (e.g. screens before an inbound)
+                # Ball screen: the screenee held (or dribbled) the ball through most of the window
+                # *before* t0
+                # (a catch after the screen is an off-ball screen, e.g. to get open).
+                win = slice(max(i0 - hw, 0), i0 + 1)
+                held = (h_team[win] == "off") & (h_idx[win] == e)
+                on_ball = bool(held.mean() >= cfg.on_ball.min_hold_fraction)
+                on_ball &= bool(rim_d[i0, s] >= cfg.on_ball.min_dist_to_rim)
                 sd = guards[lagged[i0], s]
                 px, py = view.off[i0, s]
                 found.append(
