@@ -16,6 +16,9 @@ Keep this file updated whenever a dependency, data source, secret or external se
   (`linouk23/NBA-Player-Movements`) and parse them with our own loader.
   **Do not** use the Hugging Face loader script that needs `trust_remote_code` / arbitrary code
   execution.
+  `playread.data.download` only fetches `<MM.DD.YYYY.AAA.at.BBB>.7z` names (regex-validated) from
+  that repo's fixed raw URL; `extract_archive` refuses any archive that isn't exactly one
+  `<10 digits>.json` and extracts into a fresh `data/interim/sportvu/<game>/` directory.
 - **Downloaded videos/archives:** store under `data/raw/`, treat as data only, never execute
   anything from them. Extract archives into a fresh directory.
 - **Third-party datasets (Roboflow Universe):** check label quality and license before training.
