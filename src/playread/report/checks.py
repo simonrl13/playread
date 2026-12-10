@@ -33,8 +33,20 @@ def _styles(teams: dict, offense: str, defense: str) -> dict[str, TeamStyle]:
     }
 
 
-def _since_gain(sl: pd.DataFrame, gain_frame) -> callable:
-    gc = sl.groupby("frame")["game_clock"].first()
+def _clock(sl: pd.DataFrame) -> pd.Series:
+    return sl.groupby("frame")["game_clock"].first()
+
+
+def _frame_at(gc: pd.Series, f0: int, seconds: float) -> int | None:
+    """First frame >= f0 at which `seconds` of game clock have run since frame f0."""
+    if pd.isna(seconds) or f0 not in gc.index:
+        return None
+    hit = gc.index[(gc.index >= f0) & (gc.loc[f0] - gc >= seconds - 1e-6)]
+    return int(hit[0]) if len(hit) else None
+
+
+def _since_gain(sl: pd.DataFrame, gain_frame, set_frame: int | None) -> callable:
+    gc = _clock(sl)
     if pd.isna(gain_frame) or int(gain_frame) not in gc.index:
         return lambda f: ""
     g0 = float(gc.loc[int(gain_frame)])
@@ -42,7 +54,10 @@ def _since_gain(sl: pd.DataFrame, gain_frame) -> callable:
     def text(f: int) -> str:
         if f < int(gain_frame):
             return "before gaining possession"
-        return f"{g0 - float(gc.get(f, np.nan)):.1f} s since gaining possession"
+        out = f"{g0 - float(gc.get(f, np.nan)):.1f} s since gaining possession"
+        if set_frame is not None:
+            out += " · DEFENSE SET" if f >= set_frame else " · defense not set"
+        return out
 
     return text
 
@@ -50,6 +65,17 @@ def _since_gain(sl: pd.DataFrame, gain_frame) -> callable:
 def _jersey(tracking_sl: pd.DataFrame, eid) -> str:
     j = tracking_sl.loc[tracking_sl["entity_id"] == eid, "jersey"]
     return f"#{j.iloc[0]}" if len(j) and isinstance(j.iloc[0], str) else str(eid)
+
+
+def _ball_marker(sl, frame, label, f_end) -> Marker | None:
+    b = sl[(sl["frame"] == int(frame)) & (sl["entity_id"] == BALL)]
+    if not len(b):
+        return None
+    return Marker(float(b["x"].iloc[0]), float(b["y"].iloc[0]), label, int(frame), int(f_end))
+
+
+def _fmt(v, unit=" s") -> str:
+    return "—" if pd.isna(v) else f"{v:.1f}{unit}"
 
 
 def render_possession(
@@ -64,31 +90,35 @@ def render_possession(
     f0 = int(poss["start_frame"]) - HZ // 2
     f1 = int(min(poss["end_frame"], term + 2 * HZ)) if pd.notna(term) else int(poss["end_frame"])
     sl = _slice(tracking, f0, f1 + HZ // 2, int(poss["attack_side"]), int(poss["period"]))
+    gc = _clock(sl)
+    gain = poss["gain_frame"]
+    g = int(gain) if pd.notna(gain) else None
+    set_frame = _frame_at(gc, g, poss["defense_set_time"]) if g is not None else None
+    cross = _frame_at(gc, g, poss["crossing_time"]) if g is not None else None
     markers = []
-    for s in screens.itertuples():
-        kind = "ball screen" if s.on_ball else "off-ball screen"
-        markers.append(Marker(s.x, s.y, kind, s.frame - HZ, s.frame + HZ))
+    for sc in screens.itertuples():
+        kind = "BALL SCREEN" if sc.on_ball else "off-ball screen"
+        markers.append(Marker(sc.x, sc.y, kind, sc.frame - HZ, sc.frame + HZ))
     if pd.notna(term):
-        b = sl[(sl["frame"] == int(term)) & (sl["entity_id"] == BALL)]
-        if len(b):
-            label = {"fga": "SHOT", "turnover": "TURNOVER", "ft": "FOUL/FT"}.get(
-                poss["terminal_type"], "END"
-            )
-            markers.append(
-                Marker(float(b["x"].iloc[0]), float(b["y"].iloc[0]), label, int(term), f1 + HZ)
-            )
-    if pd.notna(poss["gain_frame"]):
-        b = sl[(sl["frame"] == int(poss["gain_frame"])) & (sl["entity_id"] == BALL)]
-        if len(b):
-            g = int(poss["gain_frame"])
-            markers.append(Marker(float(b["x"].iloc[0]), float(b["y"].iloc[0]), "gain", g, g + HZ))
+        label = {"fga": "SHOT", "turnover": "TURNOVER", "ft": "FOUL/FT"}.get(
+            poss["terminal_type"], "END"
+        )
+        markers.append(_ball_marker(sl, term, label, f1 + HZ))
+    if g is not None:
+        markers.append(_ball_marker(sl, g, "gain", g + HZ))
+    if cross is not None and cross != g and pd.notna(poss["defenders_back"]):
+        lab = f"crosses: {int(poss['defenders_back'])} D back / {int(poss['attackers_ahead'])} O"
+        markers.append(_ball_marker(sl, cross, lab, cross + 2 * HZ))
     off, de = poss["offense_team_id"], poss["defense_team_id"]
-    tta = poss["time_to_action"]
+    ptype = str(poss["possession_type"]).upper()
+    if poss.get("transition_reason"):
+        ptype += f" ({poss['transition_reason']})"
     title = (
         f"possession {poss['possession_id']}  Q{poss['period']}  "
-        f"{teams[off]['abbreviation']} ball  →  {str(poss['possession_type']).upper()}\n"
-        f"gain→{poss['terminal_type']} {tta:.1f} s · {poss['defenders_back']} defenders back"
-        f" · first screen {poss['first_screen_time']:.1f} s · start: {poss['start_reason']}"
+        f"{teams[off]['abbreviation']} ball  →  {ptype}\n"
+        f"gain→{poss['terminal_type']} {_fmt(poss['time_to_action'])} · defense set "
+        f"{_fmt(poss['defense_set_time'])} · first ball screen "
+        f"{_fmt(poss['first_screen_time'])} · start: {poss['start_reason']}"
     )
     return animate_frames(
         sl,
@@ -96,8 +126,8 @@ def render_possession(
         out,
         team_styles=_styles(teams, off, de),
         title=title,
-        markers=markers,
-        frame_text=_since_gain(sl, poss["gain_frame"]),
+        markers=[m for m in markers if m is not None],
+        frame_text=_since_gain(sl, gain, set_frame),
     )
 
 
@@ -108,10 +138,13 @@ def render_pnr(
     teams: dict,
     spec: CourtSpec,
     out: Path,
+    *,
+    after_s: float = 3.5,
+    trail_s: float = 1.0,
 ) -> Path:
     t0 = int(pnr["frame"])
     f0 = max(int(poss["start_frame"]), t0 - 3 * HZ)
-    f1 = min(int(poss["end_frame"]), t0 + 3 * HZ)
+    f1 = t0 + int(after_s * HZ)  # past the possession end if needed, to see the outcome
     sl = _slice(tracking, f0, f1, int(poss["attack_side"]), int(poss["period"]))
     roles = {
         pnr["screenee_id"]: "BH",
@@ -128,7 +161,15 @@ def render_pnr(
         f"{who} · screen {pnr['elapsed']:.1f} s after gain · {pnr['side']}, "
         f"{pnr['dist_to_rim']:.1f} m from rim"
     )
-    marker = Marker(float(pnr["x"]), float(pnr["y"]), "screen", t0 - HZ, t0 + HZ)
+    markers = [Marker(float(pnr["x"]), float(pnr["y"]), "screen", t0 - HZ, t0 + HZ)]
+    term = poss["terminal_frame"]
+    if pd.notna(term) and f0 <= term <= f1:
+        label = {"fga": "SHOT", "turnover": "TURNOVER", "ft": "FOUL/FT"}.get(
+            poss["terminal_type"], "END"
+        )
+        markers.append(_ball_marker(sl, term, label, f1))
+    if int(poss["end_frame"]) < f1:
+        markers.append(_ball_marker(sl, int(poss["end_frame"]), "possession ends", f1))
     return animate_frames(
         sl,
         spec,
@@ -136,6 +177,7 @@ def render_pnr(
         team_styles=_styles(teams, off, de),
         title=title,
         highlights=roles,
-        markers=[marker],
+        markers=[m for m in markers if m is not None],
         frame_text=lambda f: f"t0 {('+' if f >= t0 else '-')}{abs(f - t0) / HZ:.1f} s",
+        player_trails=dict.fromkeys(roles, int(trail_s * HZ)),
     )

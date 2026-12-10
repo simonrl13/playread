@@ -80,12 +80,14 @@ def animate_frames(
     highlights: dict[str, str] | None = None,
     markers: list[Marker] | None = None,
     frame_text: Callable[[int], str] | None = None,
+    player_trails: dict[str, int] | None = None,
 ) -> Path:
     """Render `df` (one TrackingFrame slice) to `out_path` (.gif, or .mp4 if ffmpeg exists).
 
     `stride` keeps every n-th frame (SportVU is 25 Hz; stride 2 at 12.5 fps = real time).
     `highlights` maps entity_id -> label (ring + tag), `markers` adds labeled points for a
-    frame range, `frame_text(frame)` adds a line under the caption.
+    frame range, `frame_text(frame)` adds a line under the caption, `player_trails` maps
+    entity_id -> trail length in source frames (motion trail in the team color).
     """
     highlights = highlights or {}
     markers = markers or []
@@ -124,6 +126,19 @@ def animate_frames(
     marker_art = ax.scatter([], [], s=140, marker="X", color="#111111", zorder=6)
     labels: list = []
     ball_hist: list[tuple[float, float]] = []
+    player_trails = player_trails or {}
+    pos = (
+        df[df["entity_id"].isin(list(player_trails))]
+        .set_index(["entity_id", "frame"])[["x", "y", "team_id"]]
+        .sort_index()
+    )
+    trail_lines = {}
+    for e in player_trails:
+        if e in pos.index.get_level_values(0):
+            team = pos.loc[e, "team_id"].iloc[0]
+            (trail_lines[e],) = ax.plot(
+                [], [], color=styles[team].color, lw=2.0, alpha=0.45, zorder=2.5
+            )
 
     def update(i: int):
         fr = by_frame[frames[i]]
@@ -156,6 +171,10 @@ def animate_frames(
                 )
             )
         f_now = frames[i]
+        for e, ln in trail_lines.items():
+            h = pos.loc[e]
+            h = h[(h.index > f_now - player_trails[e]) & (h.index <= f_now)]
+            ln.set_data(h["x"].to_numpy(), h["y"].to_numpy())
         live = [m for m in markers if m.start_frame <= f_now <= m.end_frame]
         marker_art.set_offsets([[m.x, m.y] for m in live] if live else np.empty((0, 2)))
         for m in live:
@@ -179,7 +198,16 @@ def animate_frames(
         if frame_text is not None:
             text += "\n" + frame_text(int(f_now))
         caption.set_text(text)
-        return [players, ball, ball_trail, caption, rings, marker_art, *labels]
+        return [
+            players,
+            ball,
+            ball_trail,
+            caption,
+            rings,
+            marker_art,
+            *trail_lines.values(),
+            *labels,
+        ]
 
     anim = animation.FuncAnimation(fig, update, frames=len(frames), interval=1000 / fps)
     out_path.parent.mkdir(parents=True, exist_ok=True)
