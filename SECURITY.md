@@ -19,6 +19,9 @@ Keep this file updated whenever a dependency, data source, secret or external se
   `playread.data.download` only fetches `<MM.DD.YYYY.AAA.at.BBB>.7z` names (regex-validated) from
   that repo's fixed raw URL; `extract_archive` refuses any archive that isn't exactly one
   `<10 digits>.json` and extracts into a fresh `data/interim/sportvu/<game>/` directory.
+- **Play-by-play (SportVU games):** CSVs from `sealneaward/nba-movement-data`
+  (`data/events/<game_id>.csv`, MIT), fetched by `playread.data.download.download_pbp` from a
+  fixed raw URL with a 10-digit game id; parsed with pandas as data only.
 - **Downloaded videos/archives:** store under `data/raw/`, treat as data only, never execute
   anything from them. Extract archives into a fresh directory.
 - **Third-party datasets (Roboflow Universe):** check label quality and license before training.
