@@ -245,7 +245,10 @@ def event_frame(
         rel = shot_release(ix, ev, touch_dist=touch_dist)
         return base if np.isnan(rel) else rel
     if ev["msg_type"] == REBOUND and pid:
-        w = ix.window(ev["period"], ev["clock"], after=1.5)
+        # The play-by-play clock can lag the real rebound by 6+ s (tip scrambles), so
+        # search from the missed shot's release on, not from the rebound's clock.
+        before = 12.0 if not np.isnan(after) else 1.5
+        w = ix.window(ev["period"], ev["clock"], before=before, after=1.5)
         if not np.isnan(after):
             w = w[w > after]
         touch = w[ix.ball_dist(pid, w) < touch_dist]
