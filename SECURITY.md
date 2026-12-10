@@ -31,7 +31,8 @@ Keep this file updated whenever a dependency, data source, secret or external se
   an optional extra (`uv sync --extra cv`); CI and the core package don't install them.
 - pre-commit runs `gitleaks` (secrets) and `detect-private-key` on every commit, and
   `nbstripout` strips notebook outputs. Don't bypass with `--no-verify`.
-- CI (GitHub Actions) uses only official actions (`actions/checkout`, `astral-sh/setup-uv`),
+- CI (GitHub Actions) uses only official actions (`actions/checkout`, `astral-sh/setup-uv`)
+  pinned to full commit SHAs,
   `permissions: contents: read`, no secrets.
 - Licenses: `ultralytics` is AGPL-3.0 (see CLAUDE.md — keep detector swappable before any closed
   commercial use). `supervision` is MIT.
