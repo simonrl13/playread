@@ -40,6 +40,21 @@ ffmpeg -version                # open a new terminal first, then check
 uv run python scripts/animate_possession.py --game 01.01.2016.CHA.at.TOR --event 5 --out reports/animations/ev5.mp4
 ```
 
+## Hand labels
+
+Measured numbers need hand labels. The labelling tool is a local page that plays the tracking
+data (play/pause/scrub/speed, motion trails), with predictions hidden while you label:
+
+```bash
+uv run python scripts/label.py --game 01.01.2016.CHA.at.TOR   # prints http://127.0.0.1:8765/#token=...
+uv run python scripts/eval_labels.py --game 01.01.2016.CHA.at.TOR
+```
+
+- **possessions** mode: possession type, the moment the defense is set (`D`), every ball screen
+  (`S`). Scores the possession classifier, the defense-set detector and ball-screen recall/precision.
+- **pnr** mode: is it a real PnR, coverage (drop/hedge/switch/blitz/ice), outcome (BH shot,
+  pass → shot + zone, roll/pop finish, switch → mismatch, turnover, reset).
+
 ## GPU
 `uv sync --extra cv` installs PyTorch from the CUDA 12.8 wheel index (`cu128`) on Windows/Linux:
 needed for Blackwell cards (RTX 50xx, `sm_120`). Check it with:

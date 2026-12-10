@@ -40,6 +40,15 @@ Keep this file updated whenever a dependency, data source, secret or external se
 - Licenses: `ultralytics` is AGPL-3.0 (see CLAUDE.md — keep detector swappable before any closed
   commercial use). `supervision` is MIT.
 
+## Local labelling server
+- `scripts/label.py` runs a stdlib HTTP server for hand-labelling. It binds to `127.0.0.1`
+  only, rejects requests whose `Host` is not the local address (DNS-rebinding guard), and
+  every API call needs a random per-session token (passed in the URL fragment, so it is not
+  logged or sent as a referrer). Request bodies are capped at 64 KB and validated against
+  fixed vocabularies; item keys are looked up, never used as paths.
+- Labels are written to `data/labels/<game_id>/*.jsonl` (gitignored, append-only). They are
+  derived from licensed tracking data: keep them local unless the data terms allow sharing.
+
 ## AI-generated code
 Much of this repo is written with Claude Code. Before merging:
 - Read every diff. No unexplained `subprocess`, `eval`, `exec`, `pickle.load` or network calls.

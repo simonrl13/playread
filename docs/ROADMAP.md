@@ -20,14 +20,18 @@ top-down animation, and schema validation passes on a full game.
 ## Phase 1 — Plays layer on clean data (week 1–2)
 - [x] Possession splitting (SportVU play-by-play → Possession table, aligned to frames)
 - [x] Attack-direction normalization: offense always attacks +x; left/right from the offense's view
-- [x] Possession classification: transition / early_offense / halfcourt (`configs/possessions.yaml`);
-      transition rate per team
+- [x] Possession classification by "defense set" (all 5 back, inside arc + margin, slow, 1 s):
+      transition / early_offense / halfcourt / backcourt (`configs/possessions.yaml`); transition
+      rate per team
 - [x] Defender matching per frame (Hungarian assignment on distance, smoothed over time)
 - [x] Screen detection → table of screens (t0, S, BH, P, side/middle), non-transition possessions only
 - [x] PnR filter (screen on the ball handler), tagged with possession type
 - [ ] Coverage classifier v1: rules from CLAUDE.md, thresholds in `configs/coverage.yaml`
-- [ ] Labeling tool (simple: notebook or tiny Streamlit) to hand-label ~100 PnRs from animations
-- [ ] Evaluate: confusion matrix + accuracy → `docs/RESULTS.md`
+- [x] Labeling tool (local browser page, `scripts/label.py`): possessions mode (type, defense
+      set, ball screens) + PnR mode (real?, coverage, outcome + shot zone)
+- [ ] Label ~100 possessions + ~100 PnRs (Simon)
+- [ ] Evaluate (`scripts/eval_labels.py`): possession accuracy, defense-set timing, ball-screen
+      recall/precision, PnR precision; coverage confusion matrix + accuracy → `docs/RESULTS.md`
 - [ ] Team summary: coverage % per team, per ball handler, by court side
 
 **Done when:** coverage accuracy on hand labels is reported (aim ≥ 75% on switch/drop/hedge/blitz),

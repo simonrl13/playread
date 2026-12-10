@@ -20,4 +20,13 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
   PnR, 1 screen-to-free-an-inbound-receiver and 1 rebound scrum → rules tightened (commit
   629ec7d); a new sample of 3 all looked like ball screens. n = 3 is not a precision number.
 - Transition rate (transition / classified possessions), game 0021500492: TOR 14.3% (12/84),
-  CHA 17.3% (14/81). A descriptive stat from the classifier, not an accuracy.
+  CHA 17.3% (14/81) with the first, time-based rules. Superseded.
+- 2026-12-10, review of the check GIFs by Simon: halfcourt 3/3 and PnRs 3/3 correct; 3 of 4
+  transition/early-offense calls wrong (layup against a set defense counted as transition;
+  quick halfcourt sets counted as early offense) → rules rewritten around "defense set".
+  These 8 possession + 3 PnR verdicts are in the label store as `source: review` (they are
+  not a random sample: don't report them as accuracy).
+- With the defense-set rules (commit 9ff89c1 + config), game 0021500492: TOR transition 6.0%
+  (5/83), early offense 1, halfcourt 77; CHA transition 18.8% (15/80), early offense 0,
+  halfcourt 65. Descriptive, not an accuracy; sensitive to `defense_set.max_mean_speed`
+  (1.5 m/s: TOR 13.3%, CHA 21.3%).
