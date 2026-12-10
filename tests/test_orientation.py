@@ -26,13 +26,17 @@ def test_rotation_preserves_offense_left():
     assert side_label(y, 2.45) == "left"
 
 
+def _cross(a, b) -> float:
+    return float(a[0] * b[1] - a[1] * b[0])
+
+
 def test_rotation_is_not_a_mirror():
     # Mirror would keep y; rotation flips it. Distances and handedness preserved.
     pts = np.array([[1.0, 2.0], [4.0, -1.0], [-3.0, 0.5]])
     x, y = normalize_xy(pts[:, 0], pts[:, 1], -1)
-    cross_before = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+    cross_before = _cross(pts[1] - pts[0], pts[2] - pts[0])
     after = np.c_[x, y]
-    cross_after = np.cross(after[1] - after[0], after[2] - after[0])
+    cross_after = _cross(after[1] - after[0], after[2] - after[0])
     assert np.sign(cross_before) == np.sign(cross_after)
 
 
