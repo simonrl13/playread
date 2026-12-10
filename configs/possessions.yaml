@@ -1,14 +1,27 @@
-# Possession classification: transition / early_offense / halfcourt.
+# Possession classification. The criterion is whether the DEFENSE IS SET, not elapsed time.
+#   transition    = shot / turnover / foul before the defense is set, OR a numbers advantage
+#                   when the ball crosses half court (see transition: below)
+#   early_offense = first on-ball screen before the defense is set
+#   halfcourt     = everything else
+#   backcourt     = possession ends before the ball crosses half court (not in the rates)
 # Times are game-clock seconds (stoppages don't count); t is used if there is no game clock.
 ball_control:
   max_dist: 1.0          # m, player-ball 2D distance to count as holding the ball
   max_ball_z: 2.5        # m, ball higher than this is in flight (ignored when z is unknown)
-transition:
-  max_time_to_action: 7.0  # s from gaining possession to first shot / turnover / FT
-  max_defenders_back: 4    # "fewer than 5 defenders between ball and basket" at that moment
-  between_tolerance: 0.0   # m; defender is "between" if closer to the rim than the ball (+ tol)
+defense_set:             # all 5 defenders, every frame of a hold_s window
+  arc_margin: 2.0        # m beyond the 3pt radius (distance from the rim)
+  half_court_margin: 0.0 # m, defenders must be at least this far into their own half
+  max_mean_speed: 1.75   # m/s, mean speed of the 5 defenders (1.5 left 10-15 s halfcourt
+                         # possessions "never set": active halfcourt D averages 1.6-1.9 m/s)
+  hold_s: 1.0            # s the condition must hold; set time = start of that window
+transition:              # crossing = first frame the offense holds the ball in the frontcourt
+  max_defenders_back_at_crossing: 4  # "fewer than 5 defenders behind the ball" at the crossing
+  behind_tolerance: 0.5  # m; a defender level with the ball (picking up) still counts as back
+  attackers_at_least_defenders: true # ... and attackers level/ahead >= defenders back (4 back
+                                     #     vs 3 attackers is not an advantage)
+  max_action_after_crossing_s: 6.0   # ... and the shot/turnover comes within this many s of the
+                                     #     crossing (advantage used); null = literal rule
 early_offense:
-  max_first_screen_time: 10.0  # s from gaining possession
-  on_ball_only: false          # true: only ball screens count as "first screen"
+  on_ball_only: true     # only ball screens (PnR) count as the "first screen"
 min_tracking_coverage: 0.9     # fraction of 25 Hz frames present, else type = unknown
 attack_side_min_agreement: 0.8 # warn if possessions disagree with the (period, team) majority

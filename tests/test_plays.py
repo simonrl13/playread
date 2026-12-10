@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -5,9 +7,11 @@ import pytest
 from playread.court import NBA
 from playread.plays.defense import MatchingConfig, guard_of, match_defenders
 from playread.plays.possessions import (
+    DefenseSetConfig,
     PossessionConfig,
     classify_possessions,
     defenders_back,
+    defense_set_index,
     gain_index,
     infer_attack_sides,
     live_coverage,
@@ -192,44 +196,140 @@ def test_fast_break_is_transition():
     assert len(screens) == 0  # screens are not searched in transition
 
 
-def test_slow_possession_with_early_screen_is_early_offense():
-    trk, _, _ = pnr_scene(duration=3.0)
-    # Terminal action 8 s after gaining possession -> not transition.
-    later = trk[trk["frame"] == trk["frame"].max()].copy()
+def set_entity(trk, eid, pos):
+    """Replace an entity's trajectory (normalized coordinates, attack side +1)."""
+    trk = trk.copy()
+    m = trk["entity_id"] == eid
+    xy = np.array([pos(t) for t in trk.loc[m, "t"]])
+    trk.loc[m, "x"], trk.loc[m, "y"] = xy[:, 0], xy[:, 1]
+    return trk
+
+
+def hold_last_frame(trk, seconds):
+    """Extend a scene by repeating its last frame (everyone still, clock running)."""
+    last = trk[trk["frame"] == trk["frame"].max()]
     extra = []
-    for k in range(1, 126):
-        f = later.copy()
+    for k in range(1, int(seconds * 25) + 1):
+        f = last.copy()
         f["frame"] += k
         f["t"] += k / 25
         f["game_clock"] -= k / 25
         extra.append(f)
-    trk = pd.concat([trk, *extra], ignore_index=True)
-    poss, screens = classify_possessions(
-        trk, possession_row(trk, int(trk["frame"].max())), NBA, PossessionConfig(), ScreenConfig()
+    return pd.concat([trk, *extra], ignore_index=True)
+
+
+def classify(trk, cfg=None, **row):
+    term = row.pop("terminal_frame", int(trk["frame"].max()))
+    return classify_possessions(
+        trk, possession_row(trk, term, **row), NBA, cfg or PossessionConfig(), ScreenConfig()
     )
-    assert poss.iloc[0].possession_type == "early_offense"
+
+
+def test_defense_set_index():
+    trk, _, _ = pnr_scene(duration=4.0)
+    v = view_of(trk)
+    # d4 at (3.5, -5) is 10.5 m from the rim: outside the 3pt arc + 2 m -> never set
+    assert defense_set_index(v, NBA, DefenseSetConfig()) is None
+    # d4 runs back from the backcourt and stops inside the arc at t=2
+    trk = set_entity(trk, "d4", line((-6.0, -5.0), (7.0, -4.0), 0.0, 2.0))
+    v = view_of(trk)
+    i = defense_set_index(v, NBA, DefenseSetConfig())
+    assert i is not None and 1.6 <= v.t[i] <= 2.4  # inside the arc, mean speed < 1.5 m/s
+    assert defense_set_index(v, NBA, DefenseSetConfig(hold_s=5.0)) is None
+
+
+def test_ball_screen_before_defense_set_is_early_offense():
+    trk, _, _ = pnr_scene(duration=3.0)  # ball screen at t=1.5
+    trk = set_entity(trk, "d4", line((-6.0, -5.0), (7.0, -4.0), 0.0, 2.5))  # set at ~2.5 s
+    poss, screens = classify(hold_last_frame(trk, 5.0))
+    r = poss.iloc[0]
+    assert 1.8 <= r.defense_set_time <= 2.6
+    assert r.possession_type == "early_offense"
     assert len(screens) == 1 and screens.iloc[0].possession_type == "early_offense"
     assert screens.iloc[0].elapsed == pytest.approx(1.5, abs=0.2)
 
 
-def test_late_screen_is_halfcourt():
-    trk, _, _ = pnr_scene()
-    poss_cfg = PossessionConfig()
-    from dataclasses import replace
+def test_ball_screen_after_defense_set_is_halfcourt():
+    trk, _, _ = pnr_scene(duration=3.0)
+    trk = set_entity(trk, "d4", still(7.0, -4.0))  # defense set from the start
+    poss, screens = classify(hold_last_frame(trk, 5.0))
+    assert poss.iloc[0].defense_set_time == pytest.approx(0.0, abs=0.1)
+    assert poss.iloc[0].possession_type == "halfcourt"
+    assert len(screens) == 1 and screens.iloc[0].possession_type == "halfcourt"
 
-    cfg = replace(
-        poss_cfg, early_offense=replace(poss_cfg.early_offense, max_first_screen_time=1.0)
+
+def test_off_ball_screen_does_not_make_early_offense():
+    trk, _, _ = pnr_scene(duration=3.0)
+    trk = set_entity(trk, "d4", line((-6.0, -5.0), (7.0, -4.0), 0.0, 2.5))
+    ball = trk["entity_id"] == "ball"
+    trk.loc[ball, ["x", "y"]] = [2.0, -6.0]  # o4 keeps the ball: the screen is off-ball
+    poss, _ = classify(hold_last_frame(trk, 5.0))
+    assert poss.iloc[0].possession_type == "halfcourt"
+
+
+def test_layup_against_set_defense_is_not_transition():
+    """Regression (p133): all 5 defenders set, layup ~5 s later. The ball at the rim must
+    not make every defender count as 'not back'."""
+    trk, _, _ = pnr_scene(duration=3.0)
+    trk = set_entity(trk, "d4", still(7.0, -4.0))
+    trk = set_entity(trk, "o0", line((4.0, 3.0), (12.0, 0.3), 0.0, 3.0))
+    trk.loc[trk["entity_id"] == "ball", ["x", "y"]] = trk.loc[
+        trk["entity_id"] == "o0", ["x", "y"]
+    ].to_numpy()
+    poss, _ = classify(hold_last_frame(trk, 2.0))
+    assert poss.iloc[0].possession_type == "halfcourt"
+
+
+def test_numbers_advantage_must_be_used():
+    """Ball held across half court with 1 defender back vs 2 attackers, defense recovers
+    (set at ~3 s) and the shot comes 10 s later: transition only under the literal rule."""
+    o0 = line((-6.0, 0.0), (3.0, 0.0), 0.0, 1.5)
+    offense = {"o0": o0, "o1": still(5.0, 4.0)} | {f"o{i}": still(-8.0, i) for i in range(2, 5)}
+    defense = {"d0": still(9.0, 0.0)} | {
+        f"d{i}": line((-7.0, -3.0 + i), (8.0, -3.0 + i), 0.5, 3.0) for i in range(1, 5)
+    }
+    trk = make_tracking(offense, defense, follow(o0), 3.5)
+    trk = hold_last_frame(trk, 10.0)
+    poss, _ = classify(trk)
+    r = poss.iloc[0]
+    assert r.defenders_back == 1 and r.attackers_ahead == 2
+    assert r.defense_set_time == pytest.approx(3.0, abs=0.3)
+    assert r.possession_type == "halfcourt"
+    cfg = PossessionConfig()
+    literal = replace(
+        cfg,
+        transition=replace(
+            cfg.transition, attackers_at_least_defenders=False, max_action_after_crossing_s=None
+        ),
     )
-    poss, _ = classify_possessions(
-        trk, possession_row(trk, int(trk["frame"].max())), NBA, cfg, ScreenConfig()
-    )
-    # 3 s to the shot but 4 defenders back... make it not transition by time instead:
-    assert poss.iloc[0].possession_type in ("halfcourt", "transition")
-    cfg2 = replace(cfg, transition=replace(cfg.transition, max_time_to_action=1.0))
-    poss2, _ = classify_possessions(
-        trk, possession_row(trk, int(trk["frame"].max())), NBA, cfg2, ScreenConfig()
-    )
-    assert poss2.iloc[0].possession_type == "halfcourt"
+    assert classify(trk, literal)[0].iloc[0].possession_type == "transition"
+
+
+def test_four_back_against_three_attackers_is_not_numbers():
+    o0 = line((-6.0, 0.0), (3.0, 0.0), 0.0, 1.5)
+    offense = {"o0": o0, "o1": still(5.0, 4.0), "o2": still(6.0, -4.0)} | {
+        f"o{i}": still(-8.0, i) for i in range(3, 5)
+    }
+    defense = {f"d{i}": still(8.0, -3.0 + 2 * i) for i in range(4)} | {
+        "d4": line((-7.0, 0.0), (6.0, 0.0), 0.5, 3.0)
+    }
+    trk = make_tracking(offense, defense, follow(o0), 3.5)
+    cfg = PossessionConfig()
+    quick = replace(cfg, transition=replace(cfg.transition, max_action_after_crossing_s=None))
+    r = classify(hold_last_frame(trk, 10.0), quick)[0].iloc[0]
+    assert (r.defenders_back, r.attackers_ahead) == (4, 3)
+    assert r.possession_type == "halfcourt"
+
+
+def test_turnover_before_half_court_is_backcourt():
+    o0 = line((-10.0, 0.0), (-4.0, 0.0), 0.0, 2.0)
+    offense = {"o0": o0} | {f"o{i}": still(4.0, -4.0 + 2 * i) for i in range(1, 5)}
+    defense = {f"d{i}": still(-5.0 + i, -2.0 + i) for i in range(5)}
+    trk = make_tracking(offense, defense, follow(o0), 2.0)
+    poss, _ = classify(trk, terminal_frame=40, terminal_type="turnover")  # stolen at x=-5
+    assert poss.iloc[0].possession_type == "backcourt"
+    r = transition_rates(poss)
+    assert r.iloc[0]["classified"] == 0 and r.iloc[0]["excluded"] == 1
 
 
 def test_infer_attack_side_negative():
