@@ -206,6 +206,7 @@ def classify_possessions(
             "defenders_back",
             "attackers_ahead",
             "defense_set_time",
+            "defense_set_frame",
             "first_screen_time",
             "n_screens",
             "n_ball_screens",
@@ -228,7 +229,8 @@ def classify_possessions(
             all_screens.append(sc)
     for k, v in cols.items():
         poss[k] = v
-    poss["gain_frame"] = poss["gain_frame"].astype("Int64")
+    for c in ("gain_frame", "defense_set_frame"):
+        poss[c] = poss[c].astype("Int64")
     screen_cols = ["game_id", "possession_id", *SCREEN_COLUMNS, "offense_team_id"]
     screens = (
         pd.concat(all_screens, ignore_index=True)
@@ -259,6 +261,7 @@ def _classify_one(tracking, r, spec, pcfg: PossessionConfig, scfg: ScreenConfig)
             "defenders_back",
             "attackers_ahead",
             "defense_set_time",
+            "defense_set_frame",
             "first_screen_time",
         ),
         np.nan,
@@ -296,6 +299,7 @@ def _classify_one(tracking, r, spec, pcfg: PossessionConfig, scfg: ScreenConfig)
     si = defense_set_index(view, spec, pcfg.defense_set, first_index=gi)
     set_t = since(si) if si is not None else np.inf
     out["defense_set_time"] = set_t if si is not None else np.nan
+    out["defense_set_frame"] = int(view.frames[si]) if si is not None else np.nan
     ci = crossing_index(view, gi, pcfg.ball_control)
     if ci is None or ci > ti:
         out["possession_type"] = "backcourt"
