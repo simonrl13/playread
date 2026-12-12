@@ -10,6 +10,9 @@ selection:
   other_view_min_people: 5
   zoom_width_m: 20.0          # image width in court meters below which a view counts as zoomed
   view_x_bins: [-5.0, 5.0]    # court x of the image center: left / center / right
+  # sanity limits on a tracked homography (outside = treat the frame as not calibrated)
+  max_abs_view_x: 17.0        # image center at most ~3 m beyond the baseline
+  view_width_m: [10.0, 40.0]  # plausible image width in court meters
 detector:                     # pre-label thresholds (low: deleting is faster than drawing)
   imgsz: 1024
   conf: {player: 0.25, ball: 0.10, referee: 0.25, rim: 0.25}

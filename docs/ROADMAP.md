@@ -53,6 +53,7 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
 - [ ] **Labelling in rounds** (CVAT local, see `docs/LABELLING_CVAT.md`):
       round 1 = g1, ~80 box frames + ~60 FIBA keypoint frames, pre-labelled → Simon corrects →
       retrain → per-class errors → decide round 2. Tracking clip + shot-type labels: test games only.
+      Status 2026-12-12: round-1 pre-labels loaded in CVAT (tasks r1-g1-boxes, r1-g1-keypoints).
 - [ ] Shot filter: keep wide game-camera frames only, with **explicit replay detection** (replays
       repeat live play: de-duplicate plays). Metric: precision/recall on ~300 frames (test games).
 - [ ] Detection: fine-tune YOLO26 on player/ball/ref/rim. Metric: mAP50 on held-out set

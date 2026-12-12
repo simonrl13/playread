@@ -89,7 +89,10 @@ class CvatClient:
         tid = self._req(
             "POST", "tasks", json={"name": name, "project_id": project_id, "subset": subset}
         ).json()["id"]
-        files = [("client_files", (p.name, p.open("rb"), "image/jpeg")) for p in sorted(images)]
+        files = [
+            (f"client_files[{i}]", (p.name, p.open("rb"), "image/jpeg"))
+            for i, p in enumerate(sorted(images))
+        ]
         try:
             r = self._req(
                 "POST",
@@ -97,10 +100,13 @@ class CvatClient:
                 files=files,
                 data={"image_quality": 95, "sorting_method": "lexicographical"},
             ).json()
+            self.wait_request(r["rq_id"])
+        except Exception:
+            self._req("DELETE", f"tasks/{tid}")  # don't leave an empty task behind
+            raise
         finally:
             for _, (_, fh, _) in files:
                 fh.close()
-        self.wait_request(r["rq_id"])
         return tid
 
     def wait_request(self, rq_id: str, poll: float = 2.0) -> None:

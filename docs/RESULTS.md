@@ -16,6 +16,13 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-12, `det_public_v1` (YOLO26-m, 1024 px, 60 epochs on Roboflow
+  basketball-player-detection-3 v18 remapped to player/ball/referee/rim): mAP50 0.97 / mAP50-95
+  0.77 on **that dataset's own validation split** (ball 0.90, player 0.99, referee 1.00, rim
+  1.00). Not an NBB number: used only to pre-label round 1. NBB numbers come after round 1.
+- 2026-12-12, round-1 pre-labels (g1): 560 candidate frames (one per 15 s), 279 with a
+  plausible camera-tracking homography; 80 box frames (679 boxes: 532 player, 100 referee,
+  26 rim, 21 ball) and 60 keypoint frames (~14 visible court points per frame) loaded in CVAT.
 - 2026-12-12, NBB CV data split (by game): train g1 Unifacisa x Brasília (Arena Unifacisa),
   g2 Mogi x Unifacisa (Mogi); test g3 Pato x Franca (Pato), g4 Corinthians x Unifacisa
   (Corinthians). **Test arenas are unseen in training.** **Unifacisa's uniforms appear in both

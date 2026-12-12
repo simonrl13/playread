@@ -106,7 +106,14 @@ def scan(video: Path, cam: CameraTracker, det, spec, cfg, base, cand_dir: Path) 
 
 def choose(df: pd.DataFrame, cfg, n_box: int, n_kp: int):
     sel, smp = cfg["selection"], cfg["sampling"]
-    calib = df[df.how != "lost"].copy()
+    w_lo, w_hi = sel["view_width_m"]
+    ok = (
+        (df.how != "lost")
+        & (df.view_x.abs() <= sel["max_abs_view_x"])
+        & df.view_width_m.between(w_lo, w_hi)
+    )
+    print(f"calibrated {int((df.how != 'lost').sum())}, plausible homography {int(ok.sum())}")
+    calib = df[ok].copy()
     lo, hi = sel["view_x_bins"]
     side = np.where(calib.view_x < lo, "left", np.where(calib.view_x > hi, "right", "center"))
     zoom = np.where(calib.view_width_m < sel["zoom_width_m"], "zoom", "wide")

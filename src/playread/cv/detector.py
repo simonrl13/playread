@@ -116,7 +116,7 @@ def train_ultralytics(
         imgsz=imgsz,
         batch=batch,
         device=device,
-        project=str(project),
+        project=str(Path(project).resolve()),  # relative paths get nested under runs/detect
         name=name,
         exist_ok=True,
         workers=4,
