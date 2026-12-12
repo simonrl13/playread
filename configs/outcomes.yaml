@@ -1,0 +1,3 @@
+# PnR outcome v1: the possession's terminal action after the screen, and who took it.
+window_s: 6.0      # s after t0; a later (or no) terminal action = "reset"
+rim_radius: 1.5    # m from the rim center counts as a "rim" shot
