@@ -59,8 +59,12 @@ class BaselineConfig:
 
 
 def load_calibration(path: Path, spec: CourtSpec) -> tuple[int, np.ndarray]:
-    """Calibration JSON {frame, points: {landmark_name: [u, v]}} -> (frame, court->image H)."""
+    """Calibration JSON -> (frame, court->image H). Either hand points
+    {frame, points: {landmark_name: [u, v]}} or a stored homography {frame, H} (a keyframe
+    derived by camera tracking from a hand-calibrated one)."""
     c = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "H" in c:
+        return int(c["frame"]), np.asarray(c["H"], float)
     lm = landmarks(spec)
     names = list(c["points"])
     img = np.array([c["points"][n] for n in names], float)

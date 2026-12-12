@@ -52,6 +52,12 @@ class CameraTracker:
         self._chain = 0
         self._i = 0
 
+    def reset(self) -> None:
+        """Forget the previous frame (after a cut or a seek); keyframes are kept."""
+        self._prev = None
+        self._chain = 0
+        self._i = 0
+
     def _mask(self, shape, boxes) -> np.ndarray:
         m = np.full(shape[:2], 255, np.uint8)
         for x0, y0, x1, y1 in self.cfg.ignore_boxes:

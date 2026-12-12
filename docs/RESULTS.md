@@ -16,6 +16,15 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-12, NBB CV data split (by game): train g1 Unifacisa x Brasília (Arena Unifacisa),
+  g2 Mogi x Unifacisa (Mogi); test g3 Pato x Franca (Pato), g4 Corinthians x Unifacisa
+  (Corinthians). **Test arenas are unseen in training.** **Unifacisa's uniforms appear in both
+  train and test** (g4) — team-clustering results on g4 are partly on seen uniforms; g3 has none.
+- 2026-12-12, TOR@CLE (0021500511) excludes 40/178 possessions vs 4–14 in the other games: the
+  raw SportVU file has ~18% less tracking (66,940 frames vs 81,674 for CHI@TOR at 25 Hz). 16
+  possessions have no tracked frames at all and 17 have < 90% tracking coverage → `unknown`.
+  Missing source data, not a pipeline bug; the classified possessions are fine. Keep it in
+  summaries but flag that its PnR counts cover ~80% of the game.
 - 2026-12-12, PnR coverage v1 + outcome on 5 SportVU games NOT in the labelling sample
   (0021500507, 0021500511, 0021500497, 0021500520, 0021500504): 419 PnRs; predicted mix blitz
   23%, drop 35%, switch 19%, hedge 4%, other 19%. Blitz is likely over-counted (screen

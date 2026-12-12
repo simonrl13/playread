@@ -39,6 +39,8 @@ def landmarks(spec: CourtSpec) -> dict[str, tuple[float, float]]:
             f"{name}_ft_far": (s * ftx, kw),
             f"{name}_ft_near": (s * ftx, -kw),
             f"{name}_ft_center": (s * ftx, 0.0),
+            # top of the free-throw circle (the half toward center court)
+            f"{name}_ft_circle_top": (s * (ftx - spec.ft_circle_radius), 0.0),
             f"{name}_3pt_base_far": (s * L, c3),
             f"{name}_3pt_base_near": (s * L, -c3),
             f"{name}_3pt_join_far": (s * arc_join, c3),

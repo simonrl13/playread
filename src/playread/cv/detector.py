@@ -86,3 +86,40 @@ class UltralyticsKeypoints:
             frame, imgsz=self.imgsz, conf=self.conf, device=self.device, verbose=False
         )[0]
         return sv.KeyPoints.from_ultralytics(res)
+
+
+# Our detection classes, in the order used for every dataset we write (YOLO class ids).
+DET_CLASSES = (PLAYER, BALL, REFEREE, RIM)
+DET_MAP = dict(enumerate(DET_CLASSES))
+
+
+def train_ultralytics(
+    data_yaml: str | Path,
+    base_weights: str | Path,
+    project: str | Path,
+    name: str,
+    *,
+    epochs: int = 50,
+    imgsz: int = 1280,
+    batch: int = 4,
+    device: str | None = None,
+    **overrides,
+) -> Path:
+    """Fine-tune YOLO weights (detection or pose, decided by the base weights) on a
+    YOLO-format dataset. Returns the path of the best weights."""
+    from ultralytics import YOLO  # noqa: PLC0415
+
+    model = YOLO(str(base_weights))
+    model.train(
+        data=str(data_yaml),
+        epochs=epochs,
+        imgsz=imgsz,
+        batch=batch,
+        device=device,
+        project=str(project),
+        name=name,
+        exist_ok=True,
+        workers=4,
+        **overrides,
+    )
+    return Path(model.trainer.best)

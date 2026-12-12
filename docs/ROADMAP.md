@@ -44,12 +44,28 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
 - [x] Baseline skeleton: `cv/detector.py` (only ultralytics import), camera tracking from a
       hand-calibrated keyframe, SORT-style tracker, team colors, projection → TrackingFrame
       (`source="cv"`), annotated clip + top-down replay on an NBB clip
-- [ ] Roboflow datasets (needs `ROBOFLOW_API_KEY`) + NBB labelling (plan in PHASE2_BASELINE.md)
-- [ ] Shot filter: keep wide game-camera frames only (start heuristic: court-color ratio +
-      keypoint count; upgrade to small classifier if needed). Metric: precision/recall on ~300 frames.
+- [x] Roboflow public datasets downloaded (`scripts/fetch_roboflow.py`): court keypoints
+      (33 pts, NBA lines) and player/ball/referee/rim detection; both CC BY 4.0
+- [ ] **NBB games, split strictly by game** (decided 2026-12-12):
+      train = g1 Unifacisa x Brasília (`Yft3KKokLs4`), g2 Mogi x Unifacisa (`LntNlvW63Go`);
+      test = g3 Pato x Franca (`LvMn-P21CHA`), g4 Corinthians x Unifacisa (`xPZIs_WIeso`).
+      Test games are never used for training or tuning.
+- [ ] **Labelling in rounds** (CVAT local, see `docs/LABELLING_CVAT.md`):
+      round 1 = g1, ~80 box frames + ~60 FIBA keypoint frames, pre-labelled → Simon corrects →
+      retrain → per-class errors → decide round 2. Tracking clip + shot-type labels: test games only.
+- [ ] Shot filter: keep wide game-camera frames only, with **explicit replay detection** (replays
+      repeat live play: de-duplicate plays). Metric: precision/recall on ~300 frames (test games).
 - [ ] Detection: fine-tune YOLO26 on player/ball/ref/rim. Metric: mAP50 on held-out set
       (include NBB frames you labeled yourself — ~150 frames is enough to start).
-- [ ] Tracking: ByteTrack via supervision. Metric: ID switches per minute on a labeled clip.
+- [ ] Tracking (offline). **Target: stable IDs within one camera segment for 5–10 s (a PnR
+      window)** — not across cuts or whole possessions. Split at cuts first; compare BoT-SORT with
+      camera-motion compensation vs ByteTrack with a longer buffer; then stitch tracklets within a
+      segment (position + velocity + team colour) and interpolate short gaps.
+      Metric: % of detected PnR windows (5 s) where BH, S, BHD, SD each keep one ID throughout
+      (plus ID switches/min on the test-game clip). Jersey OCR / cross-cut identity: out of scope.
+- [ ] Ball → **ball holder**: nearest player when the ball is low / near a player, interpolate
+      across missed detections, air position = unknown. Metric: ball-holder accuracy (not raw
+      ball detection %).
 - [ ] Team clustering: crop embeddings (SigLIP or similar) → UMAP → k-means(2); refs separate.
       Metric: % correct on labeled crops.
 - [ ] Court keypoints: YOLO26-pose on `basketball-court-detection-2` (33 points) + homography per

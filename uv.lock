@@ -3084,6 +3084,7 @@ dependencies = [
 [package.optional-dependencies]
 cv = [
     { name = "opencv-python" },
+    { name = "requests" },
     { name = "supervision" },
     { name = "torch", version = "2.11.0+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
@@ -3112,6 +3113,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=18" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "requests", marker = "extra == 'cv'", specifier = ">=2.32" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "supervision", marker = "extra == 'cv'", specifier = ">=0.25" },
     { name = "torch", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and extra == 'cv'", specifier = ">=2.7", index = "https://download.pytorch.org/whl/cu128" },

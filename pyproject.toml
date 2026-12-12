@@ -28,6 +28,7 @@ cv = [
     "opencv-python>=4.10",
     "supervision>=0.25",
     "ultralytics>=8.3",
+    "requests>=2.32",  # local CVAT client (cv/cvat_client.py)
 ]
 
 [[tool.uv.index]]

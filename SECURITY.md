@@ -30,9 +30,17 @@ Keep this file updated whenever a dependency, data source, secret or external se
   never committed or uploaded. Derived clips, annotated videos and tracking go to
   `data/interim/cv/` (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides
   otherwise for cloud tools.
-- **Detector weights:** `models/yolo26l.pt` is downloaded by ultralytics from its official GitHub
-  release (`github.com/ultralytics/assets`); `models/` is gitignored.
+  Four full broadcasts (2 train, 2 test games) are stored under `data/raw/video/`.
+- **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` come from the official ultralytics
+  GitHub release (`github.com/ultralytics/assets`); weights we train go to `models/runs/`.
+  `models/` is gitignored.
 - **Third-party datasets (Roboflow Universe):** check label quality and license before training.
+  `scripts/fetch_roboflow.py` uses `ROBOFLOW_API_KEY` from `.env` **only to download public
+  datasets**; it never prints the key or a URL containing it, accepts only https export links,
+  and extracts archives into a fresh directory with a path-traversal check. Current sets
+  (CC BY 4.0, attribution required if redistributed): `roboflow-jvuqo/basketball-court-detection-2`
+  v22, `roboflow-jvuqo/basketball-player-detection-3-ycjdo` v18, stored in `data/raw/roboflow/`.
+  NBB frames are never uploaded to Roboflow.
 
 ## Dependencies
 - Pin versions in `pyproject.toml` / `uv.lock`. Review new dependencies before adding
@@ -56,6 +64,16 @@ Keep this file updated whenever a dependency, data source, secret or external se
   fixed vocabularies; item keys are looked up, never used as paths.
 - Labels are written to `data/labels/<game_id>/*.jsonl` (gitignored, append-only). They are
   derived from licensed tracking data: keep them local unless the data terms allow sharing.
+
+## CVAT (local annotation tool)
+- CVAT v2.85.0 (official `cvat-ai/cvat` compose, pinned tag) runs in Docker from
+  `C:\Projetos\cvat`, outside the repo. A `docker-compose.override.yml` binds it to
+  `127.0.0.1:8080` only (the default binds all interfaces). See `docs/LABELLING_CVAT.md`.
+- The admin account's credentials are `CVAT_USERNAME` / `CVAT_PASSWORD` in `.env` (generated
+  randomly, never printed). `playread.cv.cvat_client` refuses any non-localhost CVAT URL, so
+  frames and labels cannot be sent to a remote server by our scripts.
+- `requests` (Apache-2.0, already a transitive dependency of ultralytics) is declared in the
+  `cv` extra for the CVAT client.
 
 ## AI-generated code
 Much of this repo is written with Claude Code. Before merging:
