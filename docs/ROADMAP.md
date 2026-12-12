@@ -39,6 +39,12 @@ and a per-team coverage summary table exists for a few NBA teams.
 
 ## Phase 2 — CV front end (week 2–4)
 Each step outputs something visual + one number.
+Started in parallel with Phase 1 labelling on 2026-12-12 (Simon's call: CV on NBB video is the
+riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
+- [x] Baseline skeleton: `cv/detector.py` (only ultralytics import), camera tracking from a
+      hand-calibrated keyframe, SORT-style tracker, team colors, projection → TrackingFrame
+      (`source="cv"`), annotated clip + top-down replay on an NBB clip
+- [ ] Roboflow datasets (needs `ROBOFLOW_API_KEY`) + NBB labelling (plan in PHASE2_BASELINE.md)
 - [ ] Shot filter: keep wide game-camera frames only (start heuristic: court-color ratio +
       keypoint count; upgrade to small classifier if needed). Metric: precision/recall on ~300 frames.
 - [ ] Detection: fine-tune YOLO26 on player/ball/ref/rim. Metric: mAP50 on held-out set

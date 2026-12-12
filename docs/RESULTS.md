@@ -16,6 +16,13 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-12, PnR coverage v1 + outcome on 5 SportVU games NOT in the labelling sample
+  (0021500507, 0021500511, 0021500497, 0021500520, 0021500504): 419 PnRs; predicted mix blitz
+  23%, drop 35%, switch 19%, hedge 4%, other 19%. Blitz is likely over-counted (screen
+  contact) — to be settled on the tune half of the labels, not by eye.
+- 2026-12-12, CV baseline on a 90 s NBB clip (no ground truth): 77% of frames mapped to the
+  court, ball found in 23% of mapped frames, 388 track ids for ~13 people (ID switches). Details
+  in docs/PHASE2_BASELINE.md.
 - 2026-12-10, game 0021500492: visual check of 3 randomly sampled PnRs (seed 0) found 1 real
   PnR, 1 screen-to-free-an-inbound-receiver and 1 rebound scrum → rules tightened (commit
   629ec7d); a new sample of 3 all looked like ball screens. n = 3 is not a precision number.

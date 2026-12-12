@@ -24,6 +24,14 @@ Keep this file updated whenever a dependency, data source, secret or external se
   fixed raw URL with a 10-digit game id; parsed with pandas as data only.
 - **Downloaded videos/archives:** store under `data/raw/`, treat as data only, never execute
   anything from them. Extract archives into a fresh directory.
+- **NBB video (Phase 2):** downloaded from the official NBB CAIXA YouTube channel with
+  `yt-dlp`, installed as an isolated uv tool (`uv tool install yt-dlp`), not a project
+  dependency. Stored under `data/raw/video/<video_id>/` (gitignored), used for analysis only,
+  never committed or uploaded. Derived clips, annotated videos and tracking go to
+  `data/interim/cv/` (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides
+  otherwise for cloud tools.
+- **Detector weights:** `models/yolo26l.pt` is downloaded by ultralytics from its official GitHub
+  release (`github.com/ultralytics/assets`); `models/` is gitignored.
 - **Third-party datasets (Roboflow Universe):** check label quality and license before training.
 
 ## Dependencies

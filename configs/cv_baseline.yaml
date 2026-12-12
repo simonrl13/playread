@@ -1,0 +1,22 @@
+# Phase 2 baseline: pretrained COCO detector + hand-calibrated keyframes + camera tracking.
+detector:
+  weights: models/yolo26l.pt   # official ultralytics release (COCO): person, sports ball
+  imgsz: 1280
+  conf_player: 0.30
+  conf_ball: 0.15
+camera:
+  n_features: 3000
+  ratio: 0.75
+  ransac_px: 3.0
+  min_inliers_key: 60
+  min_inliers_chain: 80
+  rematch_every: 5
+  max_chain: 90
+  # static broadcast overlays (x0, y0, x1, y1) at 1280x720: scoreboard, channel logo
+  ignore_boxes: [[230, 625, 1080, 695], [1110, 25, 1240, 130]]
+tracker:
+  track_activation_threshold: 0.30
+  lost_track_buffer: 30
+  minimum_matching_threshold: 0.3  # min IoU to match a detection to a track
+  minimum_consecutive_frames: 2
+court_margin: 1.0       # m; projected feet further off the court are bench / crowd
