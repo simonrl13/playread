@@ -1,10 +1,18 @@
-# Thresholds for rule-based PnR coverage detection (meters / seconds). Tune in Phase 1.
-# Screen detection thresholds live in screens.yaml.
-window_after_screen: 2.0       # s, judge coverage in this window
-drop:
-  min_depth_below_screen: 2.5  # m, screener's defender deeper than screen point (toward rim)
-hedge:
-  max_dist_to_bh: 2.0          # m
+# Rule-based PnR coverage classifier v1 (meters / seconds). Rules: CLAUDE.md "Coverages".
+# Judged in [t0, t0 + window_after_screen], relative to screen point P and the rim.
+# Precedence: blitz > switch > hedge > drop > other. Tune on the TUNE half of the labels only.
+window_after_screen: 2.0
 blitz:
-  max_dist_to_bh: 2.0          # m, both defenders within this of BH
-  min_duration: 0.5            # s
+  max_dist_to_bh: 2.0          # m, BHD and SD both within this of BH ...
+  min_duration: 0.5            # s, ... for this long (consecutive)
+switch:
+  end_s: 0.5                   # s, last part of the window ...
+  min_fraction: 0.6            # ... with SD nearer BH than BHD and BHD nearer S than SD
+hedge:
+  max_dist_to_bh: 2.0          # m, SD this close to BH ...
+  level_tolerance: 0.5         # m, ... while at most this much deeper than P (at/above P level)
+  recover_end_s: 0.5           # s, at the end SD is back nearer S than BH
+drop:
+  min_depth_below_screen: 2.5  # m, SD's median depth below P (toward the rim)
+  min_dist_to_bh: 1.0          # m, SD never closer to BH than this ("doesn't touch BH")
+  max_dist_off_line: 2.5       # m, SD stays near the line from P to the rim
