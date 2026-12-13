@@ -7,12 +7,17 @@ Apache-2.0) by adding a class here.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
 import supervision as sv
+
+# ultralytics pip-installs missing packages at runtime by default; dependencies must go
+# through pyproject/uv.lock instead (SECURITY.md).
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 # Class names used across cv/ and tracking/; backends map their own labels onto these.
 PLAYER, BALL, RIM, REFEREE = "player", "ball", "rim", "referee"
@@ -123,3 +128,96 @@ def train_ultralytics(
         **overrides,
     )
     return Path(model.trainer.best)
+
+
+class _NumpyDets:
+    """The Results-like view ultralytics trackers expect: conf, cls, xywh; boolean indexing."""
+
+    def __init__(self, xyxy: np.ndarray, conf: np.ndarray, cls: np.ndarray):
+        self.xyxy = np.asarray(xyxy, float).reshape(-1, 4)
+        self.conf = np.asarray(conf, float).reshape(-1)
+        self.cls = np.asarray(cls, float).reshape(-1)
+        wh = self.xyxy[:, 2:] - self.xyxy[:, :2]
+        self.xywh = np.c_[self.xyxy[:, :2] + wh / 2, wh]
+
+    def __len__(self) -> int:
+        return len(self.conf)
+
+    def __getitem__(self, idx) -> _NumpyDets:
+        return _NumpyDets(self.xyxy[idx], self.conf[idx], self.cls[idx])
+
+
+TRACKER_DEFAULTS = {
+    "track_high_thresh": 0.25,
+    "track_low_thresh": 0.1,
+    "new_track_thresh": 0.25,
+    "track_buffer": 30,
+    "match_thresh": 0.8,
+    "fuse_score": True,
+    # BoT-SORT only
+    "gmc_method": "sparseOptFlow",
+    "proximity_thresh": 0.5,
+    "appearance_thresh": 0.8,
+    "with_reid": False,
+    "model": "auto",
+}
+
+
+class _ExternalGMC:
+    """Stand-in for ultralytics' GMC: returns a camera-motion warp computed elsewhere (our
+    camera tracker already knows how the image moved between frames)."""
+
+    method = "external"
+
+    def __init__(self):
+        self.warp = np.eye(2, 3)
+
+    def apply(self, raw_frame, detections=None) -> np.ndarray:
+        return self.warp
+
+    def reset_params(self) -> None:
+        self.warp = np.eye(2, 3)
+
+
+class UltralyticsTracker:
+    """ByteTrack or BoT-SORT (with global camera-motion compensation) from ultralytics, fed
+    with our own detections. `update` returns one track id per detection (-1 = not tracked).
+
+    `track_buffer` is in frames of the tracker's input (how long a lost track is kept)."""
+
+    def __init__(self, kind: str, **params):
+        from ultralytics.trackers.bot_sort import BOTSORT  # noqa: PLC0415
+        from ultralytics.trackers.byte_tracker import BYTETracker  # noqa: PLC0415
+        from ultralytics.utils import IterableSimpleNamespace  # noqa: PLC0415
+
+        if kind not in ("bytetrack", "botsort"):
+            raise ValueError(f"unknown tracker {kind!r}")
+        args = IterableSimpleNamespace(**(TRACKER_DEFAULTS | params), tracker_type=kind)
+        cls = BOTSORT if kind == "botsort" else BYTETracker
+        self.kind = kind
+        external = kind == "botsort" and params.get("gmc_method") == "external"
+        if external:
+            args.gmc_method = None
+        self._t = cls(args)
+        self._gmc = None
+        if external:
+            self._gmc = self._t.gmc = _ExternalGMC()
+
+    def reset(self) -> None:
+        self._t.reset()
+
+    def update(
+        self, det: sv.Detections, frame: np.ndarray | None = None, warp: np.ndarray | None = None
+    ) -> np.ndarray:
+        """`warp`: 2x3 image motion previous -> current frame, used when the tracker was built
+        with gmc_method="external" (identity if None)."""
+        if self._gmc is not None:
+            self._gmc.warp = np.eye(2, 3) if warp is None else np.asarray(warp, float)[:2]
+            frame = frame if frame is not None else np.zeros((1, 1, 3), np.uint8)
+        ids = np.full(len(det), -1, dtype=int)
+        cls = np.zeros(len(det)) if det.class_id is None else det.class_id
+        conf = np.ones(len(det)) if det.confidence is None else det.confidence
+        out = self._t.update(_NumpyDets(det.xyxy, conf, cls), frame)
+        if len(out):
+            ids[out[:, 7].astype(int)] = out[:, 4].astype(int)
+        return ids

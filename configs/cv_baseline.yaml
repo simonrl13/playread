@@ -12,8 +12,11 @@ camera:
   min_inliers_chain: 80
   rematch_every: 5
   max_chain: 90
+  # frame-to-frame chaining: lk = optical flow (matches ORB chaining within ~1 px on g1,
+  # ~2x faster here); the Phase 2 baseline numbers were produced with orb
+  chain_method: lk
   # static broadcast overlays (x0, y0, x1, y1) at 1280x720: scoreboard, channel logo
-  ignore_boxes: [[230, 625, 1080, 695], [1110, 25, 1240, 130]]
+  ignore_boxes: [[230, 625, 1080, 695], [1110, 25, 1240, 130], [30, 35, 95, 120]]
 tracker:
   track_activation_threshold: 0.30
   lost_track_buffer: 30

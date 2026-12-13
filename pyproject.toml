@@ -29,6 +29,7 @@ cv = [
     "supervision>=0.25",
     "ultralytics>=8.3",
     "requests>=2.32",  # local CVAT client (cv/cvat_client.py)
+    "lap>=0.5.12",  # linear assignment for the ultralytics trackers (BSD-2)
 ]
 
 [[tool.uv.index]]

@@ -201,10 +201,13 @@ def main() -> None:
     ap.add_argument("--n-box", type=int, default=80)
     ap.add_argument("--n-kp", type=int, default=60)
     ap.add_argument("--spec", default="FIBA")
+    ap.add_argument("--step-s", type=float, help="override sampling.step_s from the config")
     ap.add_argument("--scan-only", action="store_true", help="stop after candidates.csv")
     ap.add_argument("--rescan", action="store_true", help="ignore an existing candidates.csv")
     a = ap.parse_args()
     cfg = load_yaml("prelabel") | {"tag": a.tag}
+    if a.step_s:
+        cfg["sampling"]["step_s"] = a.step_s
     base = BaselineConfig.load()
     spec = get(a.spec)
     cand_dir = a.out / "candidates"

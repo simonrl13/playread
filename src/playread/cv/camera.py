@@ -12,7 +12,7 @@ replay) — this doubles as the shot filter for now. Replace with a court-keypoi
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -28,13 +28,19 @@ class CameraConfig:
     rematch_every: int = 5  # frames between direct keyframe matches
     max_chain: int = 90  # frames chained without a successful keyframe match
     ignore_boxes: tuple[tuple[int, int, int, int], ...] = ()  # static overlays (x0, y0, x1, y1)
+    # frame-to-frame chaining: "orb" (feature matching, slow) or "lk" (optical flow on
+    # corners, ~10x cheaper; keyframe matching still corrects drift every rematch_every)
+    chain_method: str = "orb"
+    orb_scale: float = 1.0  # run ORB on a downscaled image (0.5 = 4x fewer pixels)
+    lk_corners: int = 400
+    lk_min_inliers: int = 60
 
 
 @dataclass
 class Keyframe:
     frame: int
     H_court_to_img: np.ndarray
-    kp: list = field(default_factory=list)
+    kp: np.ndarray | None = None  # (N, 2) keypoint coordinates
     des: np.ndarray | None = None
 
 
@@ -49,12 +55,16 @@ class CameraTracker:
             kp, des = self._features(img, None)
             self.keys.append(Keyframe(idx, H, kp, des))
         self._prev = None  # (kp, des, H_court_to_img)
+        self._prev_lk = None  # (gray, mask, H_court_to_img)
+        self._last_key: Keyframe | None = None
         self._chain = 0
         self._i = 0
 
     def reset(self) -> None:
         """Forget the previous frame (after a cut or a seek); keyframes are kept."""
         self._prev = None
+        self._prev_lk = None
+        self._last_key = None
         self._chain = 0
         self._i = 0
 
@@ -68,12 +78,20 @@ class CameraTracker:
         return m
 
     def _features(self, img, boxes):
+        """ORB keypoint coordinates (full-resolution pixels, (N, 2)) and descriptors."""
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        return self.orb.detectAndCompute(gray, self._mask(img.shape, boxes))
+        mask = self._mask(img.shape, boxes)
+        sc = self.cfg.orb_scale
+        if sc != 1.0:
+            gray = cv2.resize(gray, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+            mask = cv2.resize(mask, (gray.shape[1], gray.shape[0]), interpolation=cv2.INTER_NEAREST)
+        kp, des = self.orb.detectAndCompute(gray, mask)
+        pts = np.float32([k.pt for k in kp]).reshape(-1, 2) / sc
+        return pts, des
 
     def _match(self, kp1, des1, kp2, des2) -> tuple[np.ndarray | None, int]:
         """Homography image1 -> image2 and inlier count."""
-        if des1 is None or des2 is None or len(kp1) < 8 or len(kp2) < 8:
+        if des1 is None or des2 is None or len(kp1) < 8 or len(kp2) < 8:  # kp = (N, 2) points
             return None, 0
         pairs = self.bf.knnMatch(des1, des2, k=2)
         good = [
@@ -83,34 +101,74 @@ class CameraTracker:
         ]
         if len(good) < 8:
             return None, 0
-        a = np.float32([kp1[m.queryIdx].pt for m in good])
-        b = np.float32([kp2[m.trainIdx].pt for m in good])
+        a = kp1[[m.queryIdx for m in good]]
+        b = kp2[[m.trainIdx for m in good]]
         H, inl = cv2.findHomography(a, b, cv2.RANSAC, self.cfg.ransac_px)
+        return (H, int(inl.sum())) if H is not None else (None, 0)
+
+    def _chain_lk(self, gray, mask) -> tuple[np.ndarray | None, int]:
+        """Homography previous frame -> this frame from LK optical flow on corners."""
+        pg, pm, _ = self._prev_lk
+        pts = cv2.goodFeaturesToTrack(pg, self.cfg.lk_corners, 0.01, 8, mask=pm)
+        if pts is None or len(pts) < 8:
+            return None, 0
+        nxt, st, _ = cv2.calcOpticalFlowPyrLK(pg, gray, pts, None, winSize=(21, 21), maxLevel=3)
+        ok = st.ravel() == 1
+        if ok.sum() < 8:
+            return None, 0
+        H, inl = cv2.findHomography(pts[ok], nxt[ok], cv2.RANSAC, self.cfg.ransac_px)
         return (H, int(inl.sum())) if H is not None else (None, 0)
 
     def update(self, img: np.ndarray, boxes=None) -> tuple[np.ndarray | None, str]:
         """court->image homography for this frame (or None) and how it was obtained:
         'key' (direct keyframe match), 'chain', or 'lost'."""
-        kp, des = self._features(img, boxes)
+        lk = self.cfg.chain_method == "lk"
+        has_prev = (self._prev_lk if lk else self._prev) is not None
         H_out, how = None, "lost"
-        if (
-            self._prev is None
+        rematch = (
+            not has_prev
             or self._i % self.cfg.rematch_every == 0
             or self._chain > self.cfg.max_chain
-        ):
+        )
+        kp = des = None
+        if rematch or not lk:
+            kp, des = self._features(img, boxes)
+        if rematch:
             best = (None, 0, None)
-            for k in self.keys:
+            # while tracking well, re-check only the keyframe that matched last; search all
+            # keyframes when lost or now and then (the camera may have panned to another one)
+            full = (
+                not has_prev
+                or self._last_key is None
+                or self._i % (6 * self.cfg.rematch_every) == 0
+            )
+            for k in self.keys if full else [self._last_key]:
                 Hk, n = self._match(k.kp, k.des, kp, des)
                 if n > best[1]:
                     best = (Hk, n, k)
             if best[0] is not None and best[1] >= self.cfg.min_inliers_key:
                 H_out, how = best[0] @ best[2].H_court_to_img, "key"
+                self._last_key = best[2]
                 self._chain = 0
-        if H_out is None and self._prev is not None and self._chain <= self.cfg.max_chain:
-            Hc, n = self._match(self._prev[0], self._prev[1], kp, des)
-            if Hc is not None and n >= self.cfg.min_inliers_chain:
-                H_out, how = Hc @ self._prev[2], "chain"
+        gray = mask = None
+        if lk:
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            mask = self._mask(img.shape, boxes)
+        if H_out is None and has_prev and self._chain <= self.cfg.max_chain:
+            if lk:
+                Hc, n = self._chain_lk(gray, mask)
+                ok, H_prev = n >= self.cfg.lk_min_inliers, self._prev_lk[2]
+            else:
+                Hc, n = self._match(self._prev[0], self._prev[1], kp, des)
+                ok, H_prev = n >= self.cfg.min_inliers_chain, self._prev[2]
+            if Hc is not None and ok:
+                H_out, how = Hc @ H_prev, "chain"
                 self._chain += 1
-        self._prev = (kp, des, H_out) if H_out is not None else None
+        if H_out is not None:
+            H_out = H_out / H_out[2, 2]
+        if lk:
+            self._prev_lk = (gray, mask, H_out) if H_out is not None else None
+        else:
+            self._prev = (kp, des, H_out) if H_out is not None else None
         self._i += 1
-        return (H_out / H_out[2, 2] if H_out is not None else None), how
+        return H_out, how

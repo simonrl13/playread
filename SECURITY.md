@@ -75,6 +75,13 @@ Keep this file updated whenever a dependency, data source, secret or external se
 - `requests` (Apache-2.0, already a transitive dependency of ultralytics) is declared in the
   `cv` extra for the CVAT client.
 
+## ultralytics runtime installs
+- ultralytics pip-installs missing packages at runtime by default ("AutoUpdate"). That happened
+  once (2026-12-12: `lap`, needed by its trackers) before we caught it. `cv/detector.py` now
+  sets `YOLO_AUTOINSTALL=false` before importing ultralytics, and `lap` (BSD-2, linear
+  assignment) is declared in the `cv` extra and locked in `uv.lock`. Any new requirement must
+  go through pyproject review.
+
 ## AI-generated code
 Much of this repo is written with Claude Code. Before merging:
 - Read every diff. No unexplained `subprocess`, `eval`, `exec`, `pickle.load` or network calls.
