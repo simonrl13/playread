@@ -202,12 +202,25 @@ def main() -> None:
     ap.add_argument("--n-kp", type=int, default=60)
     ap.add_argument("--spec", default="FIBA")
     ap.add_argument("--step-s", type=float, help="override sampling.step_s from the config")
+    ap.add_argument(
+        "--exclude",
+        nargs="*",
+        default=[],
+        help="candidate image names never to select (e.g. graphics wrongly mapped)",
+    )
+    ap.add_argument(
+        "--other-view-fraction",
+        type=float,
+        help="override selection.other_view_fraction (0 = main camera only)",
+    )
     ap.add_argument("--scan-only", action="store_true", help="stop after candidates.csv")
     ap.add_argument("--rescan", action="store_true", help="ignore an existing candidates.csv")
     a = ap.parse_args()
     cfg = load_yaml("prelabel") | {"tag": a.tag}
     if a.step_s:
         cfg["sampling"]["step_s"] = a.step_s
+    if a.other_view_fraction is not None:
+        cfg["selection"]["other_view_fraction"] = a.other_view_fraction
     base = BaselineConfig.load()
     spec = get(a.spec)
     cand_dir = a.out / "candidates"
@@ -221,6 +234,7 @@ def main() -> None:
         scan_det = UltralyticsDetector(a.scan_weights, class_map=dict(COCO_MAP), imgsz=1024)
         df = scan(a.video, cam, scan_det, spec, cfg, base, cand_dir)
         df.to_csv(cand_csv, index=False)
+    df = df[~df["image"].isin(a.exclude)]
     print(df.how.value_counts().to_dict())
     if a.scan_only:
         return
