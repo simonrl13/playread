@@ -16,6 +16,39 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-13, **g1 tracking comparison** (training game, no ground truth: descriptive only, not
+  résumé numbers). 15 min from 1500 s, stride 2 (~15 Hz), detector `det_public_v1`, camera
+  tracking with LK chaining; `scripts/cv_track.py`. 20 camera segments (660 s mapped, median
+  24 s); 2 flagged replays (6 s, 12 s), both real on the contact sheet. Stitching = Hungarian
+  tracklet linking within a segment + ≤ 1 s gap interpolation. "5 s windows" = 5 s windows every
+  2.5 s in non-replay segments; stable ids = player ids present ≥ 95% of the window (ideal 10).
+
+  | tracker | tracks | median track | mean track | stable ids / 5 s window (median) | windows with ≥ 8 stable ids |
+  |---|---|---|---|---|---|
+  | IoU (baseline) | 1282 | 1.5 s | 3.9 s | 3 | 2.2% |
+  | IoU + stitch | 587 | 5.6 s | 9.2 s | 5 | 12.6% |
+  | ByteTrack (buffer 90) | 1005 | 2.0 s | 5.5 s | 3 | 2.2% |
+  | ByteTrack + stitch | 584 | 6.4 s | 9.8 s | 5 | 12.2% |
+  | BoT-SORT, no CMC | 1003 | 1.9 s | 5.4 s | 3 | 3.9% |
+  | BoT-SORT, no CMC + stitch | 574 | 6.2 s | 9.8 s | 5 | 17.4% |
+  | BoT-SORT + CMC (LK flow) | 922 | 2.0 s | 5.9 s | 3.5 | 3.9% |
+  | **BoT-SORT + CMC + stitch** | **529** | **6.7 s** | **10.7 s** | **5** | **18.3%** |
+
+  The ceiling is detection: median 8 of 10 players detected per frame. First CMC attempt
+  (warp = differenced per-frame calibrations, affine part only) *doubled* the track count
+  (1862): calibration jumps at keyframe re-matches (median 16 px vs 1.8 px between chained
+  frames) and dropping the projective row (p90 37 px error). Fixed by taking frame-to-frame
+  motion from LK optical flow and a least-squares affine fit.
+  Ball holder (all variants): held 37%, air 5%, unknown 58% — the ball is detected in only 18%
+  of frames (public-data detector; NBB ball labels come with round 1). Windows (pseudo-
+  possessions): 25–27; on-ball screens detected: 0–1, so the PnR-window ID-stability metric
+  can't be computed yet. Screen rule diagnosis: "screener within 1.5 m of the screenee's
+  defender" holds in 1.3% of pair-frames (the screener and defender overlap in the image and
+  one is usually missing), defender assignment exists 58% of the time; player speeds match
+  SportVU (median 1.61 vs 1.55 m/s), so position noise isn't the blocker.
+- 2026-12-13, replay rule on g1: the duplicate-footage rule flagged 3 free-throw setups (static
+  camera, scoreboard visible) and caught no replay the scoreboard rule missed → off for NBB
+  (`configs/cv_track.yaml`); NBB replays hide the scoreboard.
 - 2026-12-12, `det_public_v1` (YOLO26-m, 1024 px, 60 epochs on Roboflow
   basketball-player-detection-3 v18 remapped to player/ball/referee/rim): mAP50 0.97 / mAP50-95
   0.77 on **that dataset's own validation split** (ball 0.90, player 0.99, referee 1.00, rim

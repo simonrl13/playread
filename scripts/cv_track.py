@@ -20,11 +20,20 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from playread.config import load_config
+from playread.config import from_dict, load_config, load_yaml
 from playread.cv.camera import CameraTracker
 from playread.cv.detector import DET_MAP, UltralyticsDetector
 from playread.cv.pipeline import BaselineConfig, get, load_calibration
-from playread.cv.run import TrackRunConfig, assemble, segment_table, track_stats, video_pass
+from playread.cv.run import (
+    TrackRunConfig,
+    assemble,
+    motion_pass,
+    retrack,
+    segment_table,
+    track_stats,
+    video_pass,
+)
+from playread.cv.segments import SegmentConfig
 from playread.plays.screens import ScreenConfig
 from playread.tracking.windows import (
     WindowConfig,
@@ -32,6 +41,7 @@ from playread.tracking.windows import (
     detect_pnrs,
     resample_25hz,
     role_stability,
+    window_id_coverage,
     windows,
 )
 
@@ -88,16 +98,38 @@ def main() -> None:
     ap.add_argument("--weights", required=True)
     ap.add_argument("--game-id", required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--config", type=Path, default=Path("configs/cv_track.yaml"))
+    ap.add_argument("--retrack", action="store_true", help="re-run trackers from the cache")
+    ap.add_argument("--rewarp", action="store_true", help="recompute camera motion too")
     a = ap.parse_args()
     spec, base = get("FIBA"), BaselineConfig.load()
-    cfg = TrackRunConfig(stride=a.stride, scoreboard_box=tuple(base.camera.ignore_boxes[0]))
+    run_yaml = load_yaml(a.config) if a.config.exists() else {}
+    cfg = TrackRunConfig(
+        stride=a.stride,
+        scoreboard_box=tuple(base.camera.ignore_boxes[0]),
+        segments=from_dict(SegmentConfig, run_yaml.get("segments") or {}),
+    )
     a.out.mkdir(parents=True, exist_ok=True)
     cache = a.out / "cache"
     if (cache / "dets.parquet").exists():
         frames = pd.read_parquet(cache / "frames.parquet")
         dets = pd.read_parquet(cache / "dets.parquet")
         sb, th = np.load(cache / "scoreboard.npy"), np.load(cache / "thumbs.npy")
-        fps = json.loads((cache / "meta.json").read_text())["fps"]
+        meta = json.loads((cache / "meta.json").read_text())
+        fps = meta["fps"]
+        if meta.get("warp") != "lk" or a.retrack or a.rewarp:
+            # older cache (warp from differenced calibrations) or forced: recompute the camera
+            # motion with optical flow and re-run the trackers from the cached detections
+            print("motion pass + re-tracking from cached detections", flush=True)
+            if "warp" not in frames.columns or a.rewarp:
+                frames["warp"] = [
+                    w.ravel().tolist() if w is not None else None
+                    for w in motion_pass(a.video, frames, dets, base.camera)
+                ]
+                frames.to_parquet(cache / "frames.parquet")  # before re-tracking
+            dets = retrack(dets, frames, frames["warp"].tolist(), cfg, fps)
+            dets.to_parquet(cache / "dets.parquet")
+            (cache / "meta.json").write_text(json.dumps(meta | {"warp": "lk"}))
     else:
         det = UltralyticsDetector(
             a.weights,
@@ -114,7 +146,7 @@ def main() -> None:
         dets.to_parquet(cache / "dets.parquet")
         np.save(cache / "scoreboard.npy", sb)
         np.save(cache / "thumbs.npy", th)
-        (cache / "meta.json").write_text(json.dumps({"fps": fps}))
+        (cache / "meta.json").write_text(json.dumps({"fps": fps, "warp": "lk"}))
     seg, segs = segment_table(frames, sb, th, cfg)
     segs.to_csv(a.out / "segments.csv", index=False)
     replay_sheet(a.video, segs, a.out / "replay_check.jpg")
@@ -160,6 +192,7 @@ def main() -> None:
             wins = windows(pd.concat([p25, ball], ignore_index=True), segs, wcfg)
             pnrs = detect_pnrs(tf25, wins, spec, scfg, wcfg)
             stab = role_stability(tf25, pnrs, wcfg)
+            cov = window_id_coverage(p25, segs, wcfg)
             st = holders["state"].value_counts(normalize=True)
             r = dict(
                 variant=name,
@@ -168,6 +201,10 @@ def main() -> None:
                 ball_air=round(float(st.get("air", 0)), 3),
                 ball_unknown=round(float(st.get("unknown", 0)), 3),
                 ball_filled=round(float(holders["filled"].mean()), 3) if len(holders) else 0,
+                win5s_stable_ids_median=float(cov["stable_ids"].median()) if len(cov) else None,
+                win5s_share_ge8=round(float((cov["stable_ids"] >= 8).mean()), 3)
+                if len(cov)
+                else None,
                 windows=len(wins),
                 pnrs=len(stab),
                 pnr_stable=int(stab["stable"].sum()) if len(stab) else 0,

@@ -1,0 +1,9 @@
+# Camera segments and replay flags for scripts/cv_track.py (playread.cv.segments.SegmentConfig).
+segments:
+  cut_threshold: 0.5
+  max_lost_s: 0.5        # mapping drop-outs bridged inside a segment
+  min_len_s: 1.0
+  scoreboard_min: 0.6    # median scoreboard similarity below this -> replay (NBB hides it)
+  # Duplicate-footage rule: off for NBB. On g1 it flagged 3 free-throw setups (static camera,
+  # scoreboard visible) and no real replay that the scoreboard rule missed.
+  use_duplicates: false

@@ -44,6 +44,22 @@ class Keyframe:
     des: np.ndarray | None = None
 
 
+def lk_motion(
+    prev_gray: np.ndarray, prev_mask: np.ndarray | None, gray: np.ndarray, corners: int, ransac_px
+) -> tuple[np.ndarray | None, int]:
+    """Image homography previous frame -> this frame from LK optical flow on corners (corners
+    are taken outside `prev_mask`'s zeros: players and overlays), and its RANSAC inlier count."""
+    pts = cv2.goodFeaturesToTrack(prev_gray, corners, 0.01, 8, mask=prev_mask)
+    if pts is None or len(pts) < 8:
+        return None, 0
+    nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev_gray, gray, pts, None, winSize=(21, 21), maxLevel=3)
+    ok = st.ravel() == 1
+    if ok.sum() < 8:
+        return None, 0
+    H, inl = cv2.findHomography(pts[ok], nxt[ok], cv2.RANSAC, ransac_px)
+    return (H, int(inl.sum())) if H is not None else (None, 0)
+
+
 class CameraTracker:
     def __init__(self, cfg: CameraConfig, keyframes: list[tuple[int, np.ndarray, np.ndarray]]):
         """keyframes: (frame index, BGR image, court->image homography)."""
@@ -55,7 +71,8 @@ class CameraTracker:
             kp, des = self._features(img, None)
             self.keys.append(Keyframe(idx, H, kp, des))
         self._prev = None  # (kp, des, H_court_to_img)
-        self._prev_lk = None  # (gray, mask, H_court_to_img)
+        self._prev_lk = None  # (gray, mask, H_court_to_img or None)
+        self.last_motion = None  # image homography previous -> current frame (lk mode)
         self._last_key: Keyframe | None = None
         self._chain = 0
         self._i = 0
@@ -64,6 +81,7 @@ class CameraTracker:
         """Forget the previous frame (after a cut or a seek); keyframes are kept."""
         self._prev = None
         self._prev_lk = None
+        self.last_motion = None
         self._last_key = None
         self._chain = 0
         self._i = 0
@@ -109,21 +127,14 @@ class CameraTracker:
     def _chain_lk(self, gray, mask) -> tuple[np.ndarray | None, int]:
         """Homography previous frame -> this frame from LK optical flow on corners."""
         pg, pm, _ = self._prev_lk
-        pts = cv2.goodFeaturesToTrack(pg, self.cfg.lk_corners, 0.01, 8, mask=pm)
-        if pts is None or len(pts) < 8:
-            return None, 0
-        nxt, st, _ = cv2.calcOpticalFlowPyrLK(pg, gray, pts, None, winSize=(21, 21), maxLevel=3)
-        ok = st.ravel() == 1
-        if ok.sum() < 8:
-            return None, 0
-        H, inl = cv2.findHomography(pts[ok], nxt[ok], cv2.RANSAC, self.cfg.ransac_px)
-        return (H, int(inl.sum())) if H is not None else (None, 0)
+        return lk_motion(pg, pm, gray, self.cfg.lk_corners, self.cfg.ransac_px)
 
     def update(self, img: np.ndarray, boxes=None) -> tuple[np.ndarray | None, str]:
         """court->image homography for this frame (or None) and how it was obtained:
         'key' (direct keyframe match), 'chain', or 'lost'."""
         lk = self.cfg.chain_method == "lk"
-        has_prev = (self._prev_lk if lk else self._prev) is not None
+        prev = self._prev_lk if lk else self._prev
+        has_prev = prev is not None and prev[2] is not None  # previous frame was calibrated
         H_out, how = None, "lost"
         rematch = (
             not has_prev
@@ -151,13 +162,18 @@ class CameraTracker:
                 self._last_key = best[2]
                 self._chain = 0
         gray = mask = None
+        self.last_motion = None
         if lk:
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
             mask = self._mask(img.shape, boxes)
+            if self._prev_lk is not None:  # frame-to-frame image motion, also when lost
+                Hm, nm = self._chain_lk(gray, mask)
+                if Hm is not None and nm >= self.cfg.lk_min_inliers:
+                    self.last_motion = Hm / Hm[2, 2]
         if H_out is None and has_prev and self._chain <= self.cfg.max_chain:
             if lk:
-                Hc, n = self._chain_lk(gray, mask)
-                ok, H_prev = n >= self.cfg.lk_min_inliers, self._prev_lk[2]
+                Hc = self.last_motion
+                ok, H_prev = Hc is not None, self._prev_lk[2]
             else:
                 Hc, n = self._match(self._prev[0], self._prev[1], kp, des)
                 ok, H_prev = n >= self.cfg.min_inliers_chain, self._prev[2]
@@ -167,7 +183,7 @@ class CameraTracker:
         if H_out is not None:
             H_out = H_out / H_out[2, 2]
         if lk:
-            self._prev_lk = (gray, mask, H_out) if H_out is not None else None
+            self._prev_lk = (gray, mask, H_out)
         else:
             self._prev = (kp, des, H_out) if H_out is not None else None
         self._i += 1

@@ -29,6 +29,9 @@ class SegmentConfig:
     dup_threshold: float = 0.92  # thumbnail correlation counted as the same image
     dup_fraction: float = 0.5  # share of a segment's sampled frames that must be duplicates
     dup_samples: int = 12
+    # Broadcasts that hide the scoreboard during replays (NBB) don't need the duplicate rule,
+    # and it fires on static dead-ball views (free throws), so it can be switched off.
+    use_duplicates: bool = True
 
 
 def gray_patch(img: np.ndarray, box, size=(96, 12)) -> np.ndarray:
@@ -109,7 +112,7 @@ def flag_replays(
             best = (thumbs[samp] @ thumbs[past].T).max(axis=1)
             dup = float((best >= cfg.dup_threshold).mean())
         hidden = sb < cfg.scoreboard_min
-        dupl = dup >= cfg.dup_fraction
+        dupl = cfg.use_duplicates and dup >= cfg.dup_fraction
         rows.append(
             dict(
                 seg_id=int(sid),

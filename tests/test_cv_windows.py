@@ -1,7 +1,14 @@
 import numpy as np
 import pandas as pd
 
-from playread.tracking.windows import WindowConfig, resample_25hz, role_stability, windows
+from playread.tracking.windows import (
+    WindowConfig,
+    ball_rows_25hz,
+    resample_25hz,
+    role_stability,
+    window_id_coverage,
+    windows,
+)
 
 
 def _rows(eid, team, t, x, y=0.0):
@@ -74,3 +81,27 @@ def test_role_stability_requires_all_roles_present():
     )
     out = role_stability(tf, pnrs, WindowConfig())
     assert out["stable"].tolist() == [True, False]  # sd's track ends at frame 150
+
+
+def test_ball_rows_fill_25hz_grid_from_slower_video():
+    # holder sampled at 15 Hz for 2 s: every 25 Hz frame in between gets a ball row
+    t = np.arange(0, 2.0, 1 / 15)
+    holders = pd.DataFrame({"t": t, "state": "held", "holder": "p1"})
+    grid = np.arange(0, 51)
+    players = pd.DataFrame(
+        {"game_id": "g", "frame": grid, "t": grid / 25, "entity_id": "p1", "x": 1.0, "y": 2.0}
+    )
+    ball = ball_rows_25hz(holders, players)
+    assert len(ball) >= 48  # 0 .. ~1.93 s on the 25 Hz grid
+    assert (ball["holder"] == "p1").all()
+    assert ball["frame"].is_unique
+
+
+def test_window_id_coverage_counts_ids_spanning_the_window():
+    f = np.arange(0, 250)  # 10 s at 25 Hz
+    whole = pd.DataFrame({"frame": f, "entity_id": "a"})
+    half = pd.DataFrame({"frame": f[:125], "entity_id": "b"})  # only the first 5 s
+    tf25 = pd.concat([whole, half])
+    segs = pd.DataFrame({"seg_id": [0], "t0": [0.0], "t1": [249 / 25], "replay": [False]})
+    cov = window_id_coverage(tf25, segs, WindowConfig(), step_s=5.0)
+    assert cov["stable_ids"].tolist() == [2, 1]

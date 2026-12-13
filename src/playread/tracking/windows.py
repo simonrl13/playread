@@ -76,10 +76,25 @@ def resample_25hz(tf: pd.DataFrame, seg_of_frame: pd.Series | None = None) -> pd
 
 def ball_rows_25hz(holders: pd.DataFrame, players25: pd.DataFrame) -> pd.DataFrame:
     """Ball at the holder's position while held (z unknown); no ball row otherwise.
-    holders: t, state, holder (entity id) at the video rate."""
-    h = holders[holders["state"] == "held"].copy()
-    h["frame"] = np.round(h["t"] * HZ).astype(int)
-    h = h.drop_duplicates("frame", keep="last")
+    holders: t, state, holder (entity id) at the video rate. Every 25 Hz frame takes the
+    nearest holder sample in time (within 0.75 of the video frame interval), so a video rate
+    below 25 Hz doesn't leave every other 25 Hz frame without a ball."""
+    hs = holders.sort_values("t")
+    if len(hs) == 0:
+        h = hs.assign(frame=pd.Series(dtype=int))
+    else:
+        ts = hs["t"].to_numpy(float)
+        dt = float(np.median(np.diff(ts))) if len(ts) > 1 else 1.0 / HZ
+        grid = np.arange(np.ceil(ts[0] * HZ), np.floor(ts[-1] * HZ) + 1).astype(int)
+        tg = grid / HZ
+        if len(ts) > 1:
+            j = np.clip(np.searchsorted(ts, tg), 1, len(ts) - 1)
+            j = np.where(np.abs(ts[j - 1] - tg) <= np.abs(ts[j] - tg), j - 1, j)
+        else:
+            j = np.zeros(len(grid), int)
+        near = np.abs(ts[j] - tg) <= 0.75 * dt
+        h = hs.iloc[j[near]].assign(frame=grid[near])
+        h = h[h["state"] == "held"]
     pos = players25.set_index(["frame", "entity_id"])[["x", "y"]]
     keys = list(zip(h["frame"], h["holder"], strict=True))
     found = [k in pos.index for k in keys]
@@ -195,3 +210,26 @@ def role_stability(tf25: pd.DataFrame, pnrs: pd.DataFrame, cfg: WindowConfig) ->
     pcols = [f"presence_{r}" for r in ROLES]
     out["stable"] = (out[pcols] >= cfg.min_presence).all(axis=1)
     return out
+
+
+def window_id_coverage(
+    tf25: pd.DataFrame, segments: pd.DataFrame, cfg: WindowConfig, step_s: float = 2.5
+) -> pd.DataFrame:
+    """Proxy for the PnR ID-stability metric that needs no PnR detection: 5 s windows every
+    `step_s` inside non-replay segments; per window, the number of player ids present in
+    >= `min_presence` of its frames (10 = everyone on court kept one id throughout)."""
+    players = tf25[tf25["entity_id"] != BALL]
+    frames_of = {e: np.sort(g["frame"].to_numpy()) for e, g in players.groupby("entity_id")}
+    n = int(round(cfg.stability_window_s * HZ))
+    rows = []
+    for s in segments[~segments["replay"]].itertuples():
+        f0, f1 = int(round(s.t0 * HZ)), int(round(s.t1 * HZ))
+        for a in range(f0, f1 - n + 2, int(round(step_s * HZ))):  # window ends <= f1
+            b = a + n - 1
+            stable = sum(
+                (np.searchsorted(fr, b, "right") - np.searchsorted(fr, a, "left"))
+                >= cfg.min_presence * n
+                for fr in frames_of.values()
+            )
+            rows.append(dict(seg_id=int(s.seg_id), start_frame=a, stable_ids=int(stable)))
+    return pd.DataFrame(rows)

@@ -18,7 +18,7 @@ import pandas as pd
 import supervision as sv
 
 from playread.court.spec import CourtSpec
-from playread.cv.camera import CameraTracker
+from playread.cv.camera import CameraTracker, lk_motion
 from playread.cv.detector import BALL, PLAYER, REFEREE, Detector, UltralyticsTracker
 from playread.cv.segments import (
     SegmentConfig,
@@ -73,6 +73,46 @@ def _match_back(det: sv.Detections, tracked: sv.Detections) -> np.ndarray:
     return ids
 
 
+def affine_fit(M: np.ndarray, shape, n: int = 8) -> np.ndarray:
+    """Least-squares 2x3 affine approximation of an image homography over the frame (the
+    trackers' camera-motion compensation only takes an affine warp; dropping M's projective
+    row instead is off by tens of pixels at the image edges during pans)."""
+    h, w = shape[:2]
+    g = np.stack(np.meshgrid(np.linspace(0, w, n), np.linspace(0, h, n)), -1).reshape(-1, 2)
+    p = cv2.perspectiveTransform(g[None].astype(np.float64), M)[0]
+    A, *_ = np.linalg.lstsq(np.c_[g, np.ones(len(g))], p, rcond=None)
+    return A.T
+
+
+class TrackerBank:
+    """All configured trackers side by side, fed the same detections each frame."""
+
+    def __init__(self, cfg: TrackRunConfig, fps: float):
+        self.trackers = {}
+        for name, spec_ in cfg.trackers.items():
+            params = {k: v for k, v in spec_.items() if k != "kind"}
+            if spec_["kind"] == "iou":
+                rate = int(round(fps / cfg.stride))
+                self.trackers[name] = PlayerTracker(cfg.iou_tracker, frame_rate=rate)
+            else:
+                self.trackers[name] = UltralyticsTracker(spec_["kind"], **params)
+
+    def reset(self) -> None:
+        for tr in self.trackers.values():
+            tr.reset()
+
+    def update(self, people: sv.Detections, warp: np.ndarray | None) -> dict[str, np.ndarray]:
+        """-> tracker name -> one id per detection (-1 = none). `warp`: 2x3 image motion
+        previous -> current frame, for trackers with external camera-motion compensation."""
+        ids = {}
+        for name, tr in self.trackers.items():
+            if isinstance(tr, PlayerTracker):
+                ids[name] = _match_back(people, tr.update(people))
+            else:
+                ids[name] = tr.update(people, None, warp=warp)
+        return ids
+
+
 def video_pass(
     video: str,
     start_s: float,
@@ -89,15 +129,9 @@ def video_pass(
     fps = cap.get(cv2.CAP_PROP_FPS)
     f0, f1 = int(start_s * fps), int((start_s + dur_s) * fps)
     cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
-    trackers = {}
-    for name, spec_ in cfg.trackers.items():
-        params = {k: v for k, v in spec_.items() if k != "kind"}
-        if spec_["kind"] == "iou":
-            trackers[name] = PlayerTracker(cfg.iou_tracker, frame_rate=int(round(fps / cfg.stride)))
-        else:
-            trackers[name] = UltralyticsTracker(spec_["kind"], **params)
+    bank = TrackerBank(cfg, fps)
     frames, rows, sb, th = [], [], [], []
-    prev, H_prev = None, None
+    prev = None
     for i in range(f0, f1):
         if not cap.grab():
             break
@@ -110,24 +144,14 @@ def video_pass(
         prev = h
         if cut > cfg.segments.cut_threshold:
             cam.reset()
-            H_prev = None
-            for tr in trackers.values():
-                tr.reset()
+            bank.reset()
         d = det.detect(img)
         names = d.data["class_name"]
         people = d[(names == PLAYER) | (names == REFEREE)]
         H, how = cam.update(img, people.xyxy if len(people) else None)
-        warp = None
-        if H is not None and H_prev is not None:
-            M = H @ np.linalg.inv(H_prev)  # image(prev) -> image(now)
-            warp = (M / M[2, 2])[:2]
-        H_prev = H
-        ids = {}
-        for name, tr in trackers.items():
-            if isinstance(tr, PlayerTracker):
-                ids[name] = _match_back(people, tr.update(people))
-            else:
-                ids[name] = tr.update(people, img, warp=warp)
+        M = cam.last_motion  # image(prev) -> image(now), from optical flow
+        warp = affine_fit(M, img.shape) if M is not None else None
+        ids = bank.update(people, warp)
         xy = to_court(H, feet_points(people.xyxy)) if H is not None and len(people) else None
         for k in range(len(people)):
             col = torso_color(img, people.xyxy[k])
@@ -166,7 +190,14 @@ def video_pass(
                 )
             )
         frames.append(
-            dict(frame=i, t=t, cut=cut, how=how, H=H.ravel().tolist() if H is not None else None)
+            dict(
+                frame=i,
+                t=t,
+                cut=cut,
+                how=how,
+                H=H.ravel().tolist() if H is not None else None,
+                warp=warp.ravel().tolist() if warp is not None else None,
+            )
         )
         sb.append(gray_patch(img, cfg.scoreboard_box))
         th.append(thumbnail(img))
@@ -177,6 +208,81 @@ def video_pass(
     for c in [c for c in dets.columns if c.startswith("trk_")]:
         dets[c] = dets[c].fillna(-1).astype(int)
     return pd.DataFrame(frames), dets, np.array(sb), np.array(th), fps
+
+
+def motion_pass(
+    video: str,
+    frames: pd.DataFrame,
+    dets: pd.DataFrame,
+    cam_cfg,
+    progress_every: int = 2000,
+) -> list:
+    """Frame-to-frame camera motion (2x3 affine warp, or None) for the frames of an earlier
+    video pass, from LK optical flow with people and overlays masked out. Cheap compared with
+    detection: used to re-run the trackers from cached detections."""
+    cam = CameraTracker(cam_cfg, [])
+    boxes = {f: g[["x0", "y0", "x1", "y1"]].to_numpy() for f, g in dets.groupby("frame")}
+    want = frames["frame"].to_numpy()
+    cuts = dict(zip(want, frames["cut"].to_numpy() > 0.5, strict=True))
+    cap = cv2.VideoCapture(str(video))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(want[0]))
+    out, prev, k = [], None, 0
+    for i in range(int(want[0]), int(want[-1]) + 1):
+        if not cap.grab():
+            break
+        if i != want[k]:
+            continue
+        _, img = cap.retrieve()
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        mask = cam._mask(img.shape, boxes.get(i))
+        warp = None
+        if prev is not None and not cuts[i]:
+            M, n = lk_motion(prev[0], prev[1], gray, cam_cfg.lk_corners, cam_cfg.ransac_px)
+            if M is not None and n >= cam_cfg.lk_min_inliers:
+                warp = affine_fit(M / M[2, 2], img.shape)
+        out.append(warp)
+        prev = (gray, mask)
+        k += 1
+        if k == len(want):
+            break
+        if progress_every and k % progress_every == 0:
+            print(f"  motion {k}/{len(want)}", flush=True)
+    cap.release()
+    return out + [None] * (len(want) - len(out))
+
+
+def retrack(
+    dets: pd.DataFrame, frames: pd.DataFrame, warps: list, cfg: TrackRunConfig, fps: float
+) -> pd.DataFrame:
+    """Re-run all configured trackers from cached detections (people rows) and per-frame
+    warps; replaces the trk_* columns."""
+    bank = TrackerBank(cfg, fps)
+    people = dets[dets["cls"] != BALL]
+    groups = dict(tuple(people.groupby("frame")))
+    out = dets.drop(columns=[c for c in dets.columns if c.startswith("trk_")]).copy()
+    cols = {n: np.full(len(dets), -1, int) for n in cfg.trackers}
+    pos = pd.Series(np.arange(len(dets)), index=dets.index)
+    for f, cut, warp in zip(frames["frame"], frames["cut"], warps, strict=True):
+        if cut > cfg.segments.cut_threshold:
+            bank.reset()
+        warp = None if warp is None else np.asarray(warp, float).reshape(2, 3)
+        g = groups.get(f)
+        if g is None:
+            bank.update(sv.Detections.empty(), warp)
+            continue
+        d = sv.Detections(
+            xyxy=g[["x0", "y0", "x1", "y1"]].to_numpy(np.float32),
+            confidence=g["conf"].to_numpy(np.float32),
+            class_id=(g["cls"] == REFEREE).to_numpy(int) * 2,
+            data={"class_name": g["cls"].to_numpy()},
+        )
+        ids = bank.update(d, warp)
+        rows = pos[g.index].to_numpy()
+        for n, v in ids.items():
+            cols[n][rows] = v
+    for n, v in cols.items():
+        out[f"trk_{n}"] = v
+    return out
 
 
 def segment_table(frames, sb, th, cfg: TrackRunConfig):

@@ -54,8 +54,13 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       round 1 = g1, ~80 box frames + ~60 FIBA keypoint frames, pre-labelled → Simon corrects →
       retrain → per-class errors → decide round 2. Tracking clip + shot-type labels: test games only.
       Status 2026-12-12: round-1 pre-labels loaded in CVAT (tasks r1-g1-boxes, r1-g1-keypoints).
+      Status 2026-12-13: validation task from g2 (Mogi's arena, cross-arena) loaded: val-g2-boxes
+      (20 frames) + val-g2-keypoints (15 frames), corrected after round 1. No retraining until
+      both round-1 jobs are marked completed.
 - [ ] Shot filter: keep wide game-camera frames only, with **explicit replay detection** (replays
       repeat live play: de-duplicate plays). Metric: precision/recall on ~300 frames (test games).
+      Status 2026-12-13: built (`cv/segments.py`): camera segments + replay flag (scoreboard hidden;
+      duplicate-footage rule off for NBB); replay segments are dropped before plays. Not measured.
 - [ ] Detection: fine-tune YOLO26 on player/ball/ref/rim. Metric: mAP50 on held-out set
       (include NBB frames you labeled yourself — ~150 frames is enough to start).
 - [ ] Tracking (offline). **Target: stable IDs within one camera segment for 5–10 s (a PnR
@@ -64,9 +69,15 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       segment (position + velocity + team colour) and interpolate short gaps.
       Metric: % of detected PnR windows (5 s) where BH, S, BHD, SD each keep one ID throughout
       (plus ID switches/min on the test-game clip). Jersey OCR / cross-cut identity: out of scope.
+      Status 2026-12-13: built and compared on g1 (RESULTS notes): BoT-SORT + LK-flow CMC +
+      stitching is best (529 tracks / 15 min, median 6.7 s). PnR metric blocked: 0–1 PnRs
+      detected on CV output (occlusion at the screen, ball found in 18% of frames) → revisit
+      after the round-1 retrain; proxy meanwhile = stable ids per 5 s window.
 - [ ] Ball → **ball holder**: nearest player when the ball is low / near a player, interpolate
       across missed detections, air position = unknown. Metric: ball-holder accuracy (not raw
       ball detection %).
+      Status 2026-12-13: built (`tracking/ball.py`); held 37% / air 5% / unknown 58% on g1. Not
+      measured (needs labels).
 - [ ] Team clustering: crop embeddings (SigLIP or similar) → UMAP → k-means(2); refs separate.
       Metric: % correct on labeled crops.
 - [ ] Court keypoints: YOLO26-pose on `basketball-court-detection-2` (33 points) + homography per

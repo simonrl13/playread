@@ -212,7 +212,9 @@ class UltralyticsTracker:
         """`warp`: 2x3 image motion previous -> current frame, used when the tracker was built
         with gmc_method="external" (identity if None)."""
         if self._gmc is not None:
-            self._gmc.warp = np.eye(2, 3) if warp is None else np.asarray(warp, float)[:2]
+            self._gmc.warp = (
+                np.eye(2, 3) if warp is None else np.asarray(warp, float).reshape(-1, 3)[:2]
+            )
             frame = frame if frame is not None else np.zeros((1, 1, 3), np.uint8)
         ids = np.full(len(det), -1, dtype=int)
         cls = np.zeros(len(det)) if det.class_id is None else det.class_id
