@@ -31,7 +31,9 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
   broadcast (8415 s, read at 2 Hz): clock readable in 54% of reads (the rest: replays,
   close-ups, ads -- no scorebug); clock-running time found 2331 s in 86 runs = 97% of a
   40-minute game; inside runs, reads deviate from a 1 s/s countdown by 0.21 s median, 0.5 s
-  p95, none > 1 s (self-consistency, not accuracy against hand labels).
+  p95, none > 1 s (self-consistency, not accuracy against hand labels). g2 (7630 s, 60 fps,
+  same templates): readable 56%, clock-running 2385 s in 69 runs = 99% of 40 min, deviation
+  0.30 s median / 0.5 s p95, 1.2% of reads > 1 s off.
 - 2026-12-13, **g1 tracking comparison** (training game, no ground truth: descriptive only, not
   résumé numbers). 15 min from 1500 s, stride 2 (~15 Hz), detector `det_public_v1`, camera
   tracking with LK chaining; `scripts/cv_track.py`. 20 camera segments (660 s mapped, median

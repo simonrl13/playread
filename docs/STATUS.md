@@ -28,8 +28,8 @@ touched.
    games and labelled once (`scripts/clock_templates.py`). It produces clock-running runs and
    `period` / `game_clock` columns, the same ones SportVU provides, so the plays layer's
    dead-ball rule now works on CV.
-   On g1, the clock-running time found is 2331 s, 97% of 40 min. Inside runs, reads stay within
-   0.5 s of a 1 s/s countdown (p95).
+   The clock-running time found is 2331 s on g1 (97% of 40 min) and 2385 s on g2 (99%). Inside
+   runs, reads stay within 0.5 s of a 1 s/s countdown (p95).
 4. **Already built on 2026-12-13** (commit 7492f7b):
    - camera segments and replay flags;
    - ByteTrack vs BoT-SORT, with camera-motion compensation from LK optical flow;
