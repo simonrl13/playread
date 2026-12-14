@@ -17,6 +17,11 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-14, **g1 full game, live play only** (`det_r1`, clock-running intervals from the OCR,
+  ~10 Hz; training game, no ground truth): 96.9% of 23,291 frames mapped; best tracker
+  BoT-SORT + CMC + stitching: 2179 tracks, median 7.4 s (per segment: 16 tracks, median 7.7 s);
+  ball held 59% / air 10% / unknown 31%; 168 windows, **5 PnRs detected, 1 with all four roles
+  ID-stable** (n = 5: not a rate). Full table in docs/STATUS.md.
 - 2026-12-14, **detector round 1** (`det_r1`): fine-tuned from `det_public_v1`, 30 epochs, 1024
   px, on the public train split + the 80 corrected g1 frames (817 boxes) repeated 3x;
   checkpoint chosen on the public validation split (the g2 frames were not used for any

@@ -77,4 +77,23 @@ touched.
 
 ## Full-game results
 
-(pending: see "Running when I stopped")
+`det_r1`, live (clock-running) intervals only, ~10 Hz. These are training games with no
+ground truth, so the numbers are descriptive. "Stable ids / 5 s" = player ids present in
+≥ 95% of a 5 s window (ideal 10). PnR stable = BH, S, BHD and SD each keep one id over the
+±2.5 s around the screen.
+
+**g1** (Unifacisa x Brasília): 2331 s live in 86 runs → 23,291 frames, **96.9% mapped**, 117
+camera segments (median 16 s), 3 replays dropped.
+
+| tracker | tracks | median track | per segment: tracks / median track | stable ids / 5 s (median) | ≥ 8 stable | windows | PnRs | PnR stable |
+|---|---|---|---|---|---|---|---|---|
+| ByteTrack | 3578 | 3.9 s | 26 / 3.9 s | 2 | 0.5% | 161 | 2 | 0 |
+| ByteTrack + stitch | 2460 | 6.7 s | 19 / 6.8 s | 4 | 4.0% | 162 | 3 | 0 |
+| BoT-SORT + CMC | 3019 | 4.7 s | 22 / 4.8 s | 3 | 1.0% | 166 | 2 | 1 |
+| **BoT-SORT + CMC + stitch** | **2179** | **7.4 s** | **16 / 7.7 s** | **4** | **6.8%** | **168** | **5** | **1 (20%)** |
+
+Ball holder (all variants): **held 59%, air 10%, unknown 31%** (the 15-min run with the
+baseline detector, live and dead ball: 37 / 5 / 58%; the two runs differ in detector *and*
+in frame selection, so this is not a clean detector comparison).
+
+**g2**: still running when this was written (see `data/interim/full_g2.log`).
