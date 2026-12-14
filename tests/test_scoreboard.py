@@ -32,3 +32,19 @@ def test_running_segments_and_game_time():
     gt = game_time(np.array([20.0]), runs, cfg)
     # period 2, clock ~ 290 left -> 600 + 310
     assert gt[0] == pytest.approx(600 + 310, abs=1.0)
+
+
+def test_runs_out_of_game_order_are_dropped():
+    from playread.cv.scoreboard import drop_out_of_order
+
+    # Q2 (long), halftime highlights (short, periods 1 and 3, clocks jumping), Q3 (long)
+    runs = pd.DataFrame(
+        {
+            "t0": [0, 100, 400, 405, 410, 500, 600],
+            "t1": [90, 200, 403, 408, 413, 580, 690],
+            "period": [2, 2, 1, 3, 1, 3, 3],
+            "clock0": [600, 500, 419, 463, 30, 600, 520],
+            "clock1": [510, 400, 416, 460, 27, 520, 430],
+        }
+    )
+    assert drop_out_of_order(runs)["t0"].tolist() == [0, 100, 500, 600]

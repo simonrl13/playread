@@ -169,7 +169,36 @@ def running_segments(reads: pd.DataFrame, cfg: ClockConfig) -> pd.DataFrame:
                 clock1=c[b - 1],
             )
         )
-    return r, pd.DataFrame(rows)
+    runs = drop_out_of_order(pd.DataFrame(rows))
+    if len(runs) < len(rows):  # reads of dropped runs are not live
+        keep = np.zeros(len(r), bool)
+        for x in runs.itertuples():
+            keep |= (t >= x.t0) & (t <= x.t1)
+        r["running"] &= keep
+    return r, runs
+
+
+def drop_out_of_order(runs: pd.DataFrame, clock_tol: float = 1.0) -> pd.DataFrame:
+    """Keep the chain of runs (in video order) that is consistent in game order -- period never
+    decreases, and within a period the clock never goes up -- with the most total duration.
+    Drops e.g. other games' highlights with their own scorebug shown during halftime."""
+    if runs.empty or "period" not in runs:
+        return runs
+    per = runs["period"].to_numpy(float)
+    c0, c1 = runs["clock0"].to_numpy(float), runs["clock1"].to_numpy(float)
+    w = (runs["t1"] - runs["t0"]).to_numpy(float)
+    n = len(runs)
+    best, prev = w.copy(), np.full(n, -1)
+    for j in range(n):
+        for i in range(j):
+            ok = per[j] > per[i] or (per[j] == per[i] and c0[j] <= c1[i] + clock_tol)
+            if ok and best[i] + w[j] > best[j]:
+                best[j], prev[j] = best[i] + w[j], i
+    keep, k = [], int(np.nanargmax(best))
+    while k >= 0:
+        keep.append(k)
+        k = prev[k]
+    return runs.iloc[sorted(keep)].reset_index(drop=True)
 
 
 def game_time(t: np.ndarray, runs: pd.DataFrame, cfg: ClockConfig) -> np.ndarray:
