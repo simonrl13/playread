@@ -30,9 +30,11 @@ from playread.cv.run import (
     motion_pass,
     retrack,
     segment_table,
+    segment_track_stats,
     track_stats,
     video_pass,
 )
+from playread.cv.scoreboard import clock_at
 from playread.cv.segments import SegmentConfig
 from playread.plays.screens import ScreenConfig
 from playread.tracking.windows import (
@@ -44,6 +46,13 @@ from playread.tracking.windows import (
     window_id_coverage,
     windows,
 )
+
+
+def video_size(video) -> tuple[int, int]:
+    cap = cv2.VideoCapture(str(video))
+    size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.release()
+    return size
 
 
 def keyframes(calibs, spec):
@@ -92,8 +101,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--video", required=True)
     ap.add_argument("--calib", nargs="+", required=True)
-    ap.add_argument("--start", type=float, required=True)
+    ap.add_argument("--start", type=float, help="clip start (s); or use --live")
     ap.add_argument("--minutes", type=float, default=15.0)
+    ap.add_argument(
+        "--live", type=Path, help="clock runs.csv (scripts/game_clock.py): process only those"
+    )
+    ap.add_argument("--trackers", help="comma list of configured trackers (default: all)")
     ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--weights", required=True)
     ap.add_argument("--game-id", required=True)
@@ -107,8 +120,19 @@ def main() -> None:
     cfg = TrackRunConfig(
         stride=a.stride,
         scoreboard_box=tuple(base.camera.ignore_boxes[0]),
+        overlays=tuple(tuple(b) for b in base.camera.ignore_boxes),
+        frame_size=video_size(a.video),
         segments=from_dict(SegmentConfig, run_yaml.get("segments") or {}),
     )
+    if a.trackers:
+        cfg.trackers = {k: v for k, v in cfg.trackers.items() if k in a.trackers.split(",")}
+    runs = pd.read_csv(a.live) if a.live else None
+    if runs is not None:
+        intervals = list(zip(runs["t0"], runs["t1"], strict=True))
+    elif a.start is not None:
+        intervals = [(a.start, a.start + a.minutes * 60)]
+    else:
+        raise SystemExit("give --start or --live")
     a.out.mkdir(parents=True, exist_ok=True)
     cache = a.out / "cache"
     if (cache / "dets.parquet").exists():
@@ -138,9 +162,7 @@ def main() -> None:
             conf={"player": 0.25, "referee": 0.25, "ball": 0.1, "rim": 0.25},
         )
         cam = CameraTracker(base.camera, keyframes(a.calib, spec))
-        frames, dets, sb, th, fps = video_pass(
-            a.video, a.start, a.minutes * 60, det, cam, spec, cfg
-        )
+        frames, dets, sb, th, fps = video_pass(a.video, intervals, det, cam, spec, cfg)
         cache.mkdir(exist_ok=True)
         frames.to_parquet(cache / "frames.parquet")
         dets.to_parquet(cache / "dets.parquet")
@@ -154,7 +176,9 @@ def main() -> None:
     summary = dict(
         video=a.video,
         start_s=a.start,
-        minutes=a.minutes,
+        minutes=a.minutes if runs is None else None,
+        live_runs=None if runs is None else len(runs),
+        live_s=None if runs is None else round(float((runs["t1"] - runs["t0"]).sum()), 1),
         fps=fps,
         stride=a.stride,
         frames=len(frames),
@@ -189,14 +213,21 @@ def main() -> None:
             p25 = resample_25hz(tf)
             ball = ball_rows_25hz(holders, p25)
             tf25 = pd.concat([p25, ball.drop(columns="holder")], ignore_index=True)
+            if runs is not None:  # game time, as the SportVU loader provides it
+                tf25["period"], tf25["game_clock"] = clock_at(tf25["t"].to_numpy(float), runs)
             wins = windows(pd.concat([p25, ball], ignore_index=True), segs, wcfg)
             pnrs = detect_pnrs(tf25, wins, spec, scfg, wcfg)
             stab = role_stability(tf25, pnrs, wcfg)
             cov = window_id_coverage(p25, segs, wcfg)
             st = holders["state"].value_counts(normalize=True)
+            per_seg = segment_track_stats(tf, frames, seg)
             r = dict(
                 variant=name,
                 **track_stats(tf),
+                seg_tracks_median=float(per_seg["tracks"].median()) if len(per_seg) else None,
+                seg_median_track_s_median=round(float(per_seg["median_track_s"].median()), 2)
+                if len(per_seg)
+                else None,
                 ball_held=round(float(st.get("held", 0)), 3),
                 ball_air=round(float(st.get("air", 0)), 3),
                 ball_unknown=round(float(st.get("unknown", 0)), 3),
@@ -218,6 +249,7 @@ def main() -> None:
             tf25.to_parquet(vdir / "tracking_25hz.parquet")
             holders.to_parquet(vdir / "ball_holder.parquet")
             stab.to_parquet(vdir / "pnrs.parquet")
+            per_seg.to_csv(vdir / "segments_tracks.csv", index=False)
     summary["results"] = results
     (a.out / "results.json").write_text(
         json.dumps(summary, indent=1, default=str), encoding="utf-8"

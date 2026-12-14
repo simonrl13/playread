@@ -20,6 +20,7 @@ import supervision as sv
 from playread.court.spec import CourtSpec
 from playread.cv.camera import CameraTracker, lk_motion
 from playread.cv.detector import BALL, PLAYER, REFEREE, Detector, UltralyticsTracker
+from playread.cv.overlay import overlay_flags, scale_boxes
 from playread.cv.segments import (
     SegmentConfig,
     flag_replays,
@@ -57,6 +58,10 @@ class TrackRunConfig:
     stitch: StitchConfig = field(default_factory=StitchConfig)
     ball: BallHolderConfig = field(default_factory=BallHolderConfig)
     scoreboard_box: tuple = (230, 625, 1080, 695)
+    # overlays (scorebug, logos) at overlay_ref_size; the frame size of the video
+    overlays: tuple = ((230, 625, 1080, 695),)
+    overlay_ref_size: tuple = (1280, 720)
+    frame_size: tuple = (1280, 720)
     court_margin: float = 1.0
     team_margin: float = 0.5
 
@@ -115,32 +120,44 @@ class TrackerBank:
 
 def video_pass(
     video: str,
-    start_s: float,
-    dur_s: float,
+    intervals: list[tuple[float, float]],
     det: Detector,
     cam: CameraTracker,
     spec: CourtSpec,
     cfg: TrackRunConfig,
     progress_every: int = 1000,
 ):
-    """-> frames (frame, t, cut, how, H), dets (one row per detection with tracker ids),
-    scoreboard patches, thumbnails."""
+    """Video seconds `intervals` (e.g. clock-running stretches; sorted, non-overlapping) ->
+    frames (frame, t, cut, how, H, warp), dets (one row per detection with tracker ids),
+    scoreboard patches, thumbnails, fps. Each interval starts with a cut (state reset)."""
     cap = cv2.VideoCapture(str(video))
     fps = cap.get(cv2.CAP_PROP_FPS)
-    f0, f1 = int(start_s * fps), int((start_s + dur_s) * fps)
-    cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
+    spans = [(int(a * fps), int(b * fps)) for a, b in intervals]
     bank = TrackerBank(cfg, fps)
     frames, rows, sb, th = [], [], [], []
-    prev = None
-    for i in range(f0, f1):
-        if not cap.grab():
-            break
-        if (i - f0) % cfg.stride:
-            continue
+    prev, pos = None, -1
+
+    def _frames():
+        nonlocal pos
+        for f0, f1 in spans:
+            if f0 - pos > 300 or f0 <= pos:  # far ahead: seek; close: grab through
+                cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
+                pos = f0 - 1
+            while pos < f0 - 1:
+                cap.grab()
+                pos += 1
+            for i in range(f0, f1):
+                if not cap.grab():
+                    return
+                pos = i
+                if (i - f0) % cfg.stride == 0:
+                    yield i, i == f0
+
+    for i, first in _frames():
         _, img = cap.retrieve()
         t = i / fps
         h = hsv_hist(img)
-        cut = cut_score(prev, h) if prev is not None else 1.0
+        cut = cut_score(prev, h) if prev is not None and not first else 1.0
         prev = h
         if cut > cfg.segments.cut_threshold:
             cam.reset()
@@ -343,6 +360,14 @@ def assemble(
             f"{s}_{t}" for s, t in zip(people["seg_id"], people["track_id"], strict=True)
         ]
     people = people[people["stitched_id"].notna()]
+    # overlays: drop boxes under the scorebug / logos; truncated boxes keep their identity but
+    # lose their court position (box bottom != feet); short gaps get interpolated
+    ov = scale_boxes(cfg.overlays, cfg.frame_size, cfg.overlay_ref_size)
+    inside, trunc = overlay_flags(
+        people[["x0", "y0", "x1", "y1"]].to_numpy(float), ov, cfg.frame_size
+    )
+    people = people[~inside].copy()
+    people.loc[trunc[~inside], ["x", "y"]] = np.nan
     # one team / class per entity by vote
     votes = people.groupby("stitched_id")["team"].agg(lambda s: int(s.mode().iloc[0]))
     people["team_vote"] = people["stitched_id"].map(votes)
@@ -376,6 +401,17 @@ def assemble(
     balls = dets[dets["cls"] == BALL]
     holders = smooth_holders(raw_holders(in_game, balls, boxes, cfg.ball), cfg.ball)
     return tf, holders
+
+
+def segment_track_stats(tf: pd.DataFrame, frames: pd.DataFrame, seg: np.ndarray) -> pd.DataFrame:
+    """Per camera segment: tracks (entities) seen and their median / mean duration (s)."""
+    seg_of = pd.Series(seg, index=frames["frame"].to_numpy())
+    d = tf.assign(seg_id=tf["frame"].map(seg_of))
+    span = d.groupby(["seg_id", "entity_id"])["t"].agg(lambda s: s.max() - s.min())
+    g = span.groupby(level=0)
+    return pd.DataFrame(
+        {"tracks": g.size(), "median_track_s": g.median(), "mean_track_s": g.mean()}
+    ).reset_index()
 
 
 def track_stats(tf: pd.DataFrame) -> dict:
