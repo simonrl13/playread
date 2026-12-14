@@ -22,6 +22,12 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
   BoT-SORT + CMC + stitching: 2179 tracks, median 7.4 s (per segment: 16 tracks, median 7.7 s);
   ball held 59% / air 10% / unknown 31%; 168 windows, **5 PnRs detected, 1 with all four roles
   ID-stable** (n = 5: not a rate). Full table in docs/STATUS.md.
+- 2026-12-14, **g2 full game, live play only** (same setup, 60 fps at stride 6): 98.8% of 23,845
+  frames "mapped" (suspect: only left-side keyframes, right half reached by chaining; unchecked);
+  BoT-SORT + CMC + stitching: 2101 tracks, median 7.3 s (per segment: 26 tracks, median 7.2 s);
+  ball held 54% / air 8% / unknown 39%; 130 windows, 2 PnRs, 0 ID-stable. Both games: 1 of 7
+  PnRs stable; 7 PnRs in 80 min of live play vs ~40-50 per SportVU game → screen detection on
+  CV output is the bottleneck.
 - 2026-12-14, **detector round 1** (`det_r1`): fine-tuned from `det_public_v1`, 30 epochs, 1024
   px, on the public train split + the 80 corrected g1 frames (817 boxes) repeated 3x;
   checkpoint chosen on the public validation split (the g2 frames were not used for any

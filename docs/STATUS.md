@@ -39,14 +39,14 @@ touched.
    New this session: `cv_track.py --live runs.csv` processes clock-running intervals only and
    reports per-segment track stats.
 
-## Running when I stopped
+## Full-game runs (finished)
 
 5. Full pipeline with `det_r1`, live intervals only. Trackers are ByteTrack (buffer 90) and
    BoT-SORT with camera-motion compensation, each with and without stitching. g1 runs at
    stride 3 (~10 Hz), g2 at stride 6 (10 Hz). The driver waits for the g2 clock scan, then
    runs g1 and then g2 (~40 min each at ~0.1 s per processed frame).
    Outputs: `data/interim/cv/<id>/full_r1/results.md`, logs in `data/interim/full_g{1,2}.log`.
-   See "Full-game results" below; it is filled in only if the runs finished in time.
+   Results are under "Full-game results" below.
 
 ## What broke / caveats
 
@@ -56,8 +56,9 @@ touched.
 - **PnRs on CV output:** 0–1 detected on the 15-min g1 clip. The screen rule needs the screener
   and the screenee's defender within 1.5 m, and at the screen one of them is usually occluded
   (not detected). Player speeds match SportVU, so it isn't position noise.
-- **g2 mapping:** g2 has only left-side keyframes (no right-side view was found), so frames of
-  the right half are unmapped until the court-keypoint model exists (round-1 keypoint jobs).
+- **g2 mapping:** g2 has only left-side keyframes (no right-side view was found). The run
+  reports 98.8% of frames "mapped", but right-half frames are reached by chaining and may be
+  wrong. The court-keypoint model (round-1 keypoint jobs) is what fixes this.
 - **CPU contention:** clock scans, training and the video pipeline slow each other down a lot
   (three at once is about 10× slower), so I ran them one after another.
 
@@ -96,4 +97,24 @@ Ball holder (all variants): **held 59%, air 10%, unknown 31%** (the 15-min run w
 baseline detector, live and dead ball: 37 / 5 / 58%; the two runs differ in detector *and*
 in frame selection, so this is not a clean detector comparison).
 
-**g2**: still running when this was written (see `data/interim/full_g2.log`).
+**g2** (Mogi x Unifacisa, 60 fps): 2385 s live in 69 runs → 23,845 frames, **98.8% "mapped"**,
+73 camera segments (median 30 s), no replays flagged. The first run crashed in stitching (a
+tracklet with every box truncated by the scorebug had no position); fixed in bc0e5c4 with a
+test, and re-run from the detection cache.
+
+| tracker | tracks | median track | per segment: tracks / median track | stable ids / 5 s (median) | ≥ 8 stable | windows | PnRs | PnR stable |
+|---|---|---|---|---|---|---|---|---|
+| ByteTrack | 3341 | 4.2 s | 42 / 3.9 s | 2 | 0.4% | 122 | 0 | – |
+| ByteTrack + stitch | 2465 | 6.6 s | 30 / 6.9 s | 3 | 2.1% | 125 | 0 | – |
+| BoT-SORT + CMC | 2892 | 4.8 s | 33 / 4.9 s | 2 | 0.6% | 132 | 2 | 0 |
+| **BoT-SORT + CMC + stitch** | **2101** | **7.3 s** | **26 / 7.2 s** | **4** | **3.6%** | **130** | **2** | **0** |
+
+Ball holder: held 54%, air 8%, unknown 39%.
+
+**Treat g2's 98.8% "mapped" with suspicion.** "Mapped" means the camera tracker produced a
+homography; g2 has only left-side keyframes, so the right half is reached by chaining from
+the left one and may drift. That can't be checked until the g2 keypoint labels exist.
+
+**Both games together:** PnR-window ID stability = **1 of 7 PnRs** with all four roles stable.
+Seven PnRs in 80 minutes of live play (SportVU gives ~40–50 per game) confirms that screen
+detection on CV output is the bottleneck, not tracking alone.
