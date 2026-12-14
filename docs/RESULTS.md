@@ -9,13 +9,29 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Screen / PnR detection (SportVU) | precision / recall vs. hand labels | – (no labels yet; see note) | hand-labeled screens | | |
 | Coverage classifier (SportVU) | accuracy / confusion matrix | – | ~100 hand-labeled PnRs | | |
 | Shot filter | precision / recall | – | ~300 NBB frames | | |
-| Detector (YOLO26) | mAP50 (player, ball) | – | held-out incl. NBB frames | | |
+| Detector (YOLO26) | mAP50 (player, ball) | – (test) | held-out incl. NBB frames | | |
+| Detector `det_r1` — **validation, not test** | mAP50 player / referee / rim / ball (P / R) | 0.95 (0.96 / 0.85) / 0.81 (0.68 / 0.90) / 1.00 / 0.61 (n = 5); untrained-on-NBB baseline `det_public_v1`: 0.95 / 0.85 / 1.00 / 0.65 | g2 validation task: 20 frames, Mogi arena (unseen in training), 271 boxes; biased towards the baseline (see note) | 2026-12-14 | e813532 |
 | Tracker | ID switches / min | – | labeled NBB clip | | |
 | Team clustering | % correct | – | labeled crops | | |
 | Court homography | reprojection error (m) | – | held-out NBB frames | | |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-14, **detector round 1** (`det_r1`): fine-tuned from `det_public_v1`, 30 epochs, 1024
+  px, on the public train split + the 80 corrected g1 frames (817 boxes) repeated 3x;
+  checkpoint chosen on the public validation split (the g2 frames were not used for any
+  choice). On the g2 validation frames it is **not measurably better** than the baseline
+  (table above). The comparison is biased *towards the baseline*: 263 of the 271 g2 boxes are
+  the baseline's own pre-labels accepted unchanged (Simon removed 18 player / 11 referee false
+  positives and added 3 balls), so the baseline's boxes match the ground truth to the pixel
+  (its mAP50-95 0.92 for players vs 0.87 for `det_r1`) and misses that weren't added can't
+  count against it. Ball: 5 boxes, no conclusion possible. An unbiased validation needs boxes
+  drawn without pre-labels (or a second annotator); the test games are still untouched.
+- 2026-12-14, **game clock OCR** (template matching on the scorebug, no OCR library), g1 whole
+  broadcast (8415 s, read at 2 Hz): clock readable in 54% of reads (the rest: replays,
+  close-ups, ads -- no scorebug); clock-running time found 2331 s in 86 runs = 97% of a
+  40-minute game; inside runs, reads deviate from a 1 s/s countdown by 0.21 s median, 0.5 s
+  p95, none > 1 s (self-consistency, not accuracy against hand labels).
 - 2026-12-13, **g1 tracking comparison** (training game, no ground truth: descriptive only, not
   résumé numbers). 15 min from 1500 s, stride 2 (~15 Hz), detector `det_public_v1`, camera
   tracking with LK chaining; `scripts/cv_track.py`. 20 camera segments (660 s mapped, median
