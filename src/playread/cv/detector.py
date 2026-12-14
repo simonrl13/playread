@@ -223,3 +223,29 @@ class UltralyticsTracker:
         if len(out):
             ids[out[:, 7].astype(int)] = out[:, 4].astype(int)
         return ids
+
+
+def evaluate_ultralytics(
+    weights: str | Path, data_yaml: str | Path, *, imgsz: int = 1024, batch: int = 4
+) -> dict[str, dict[str, float]]:
+    """Per-class precision / recall / mAP50 / mAP50-95 of YOLO weights on a dataset's `val`
+    split (ultralytics' P and R are taken at the confidence that maximizes mean F1), plus
+    'all' and the number of ground-truth boxes per class."""
+    from ultralytics import YOLO  # noqa: PLC0415
+
+    m = YOLO(str(weights)).val(
+        data=str(data_yaml), split="val", imgsz=imgsz, batch=batch, plots=False, verbose=False
+    )
+    b = m.box
+    names = m.names
+    out = {}
+    for k, ci in enumerate(b.ap_class_index):
+        out[names[int(ci)]] = dict(
+            p=float(b.p[k]), r=float(b.r[k]), map50=float(b.ap50[k]), map50_95=float(b.ap[k])
+        )
+    out["all"] = dict(p=float(b.mp), r=float(b.mr), map50=float(b.map50), map50_95=float(b.map))
+    nt = getattr(m, "nt_per_class", None)
+    if nt is not None and len(nt) == len(names):
+        for i, n in enumerate(nt):
+            out.setdefault(names[i], {})["n_gt"] = int(n)
+    return out
