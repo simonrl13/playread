@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from playread.court.spec import CourtSpec
+from playread.plays.candidates import CandidateConfig, screen_candidates
 from playread.plays.screens import ScreenConfig, detect_screens
 from playread.plays.view import HZ, build_view
 
@@ -27,6 +28,7 @@ ROLES = {"bh": "screenee_id", "s": "screener_id", "bhd": "screenee_def_id", "sd"
 @dataclass(frozen=True)
 class WindowConfig:
     max_len_s: float = 12.0  # long segments are cut into windows of at most this
+    overlap_s: float = 0.0  # consecutive windows overlap this much (no event cut at an edge)
     min_len_s: float = 4.0
     min_held_share: float = 0.3  # ball held in at least this share of the window
     min_team_share: float = 0.7  # ... and by the same team this much of the held time
@@ -131,7 +133,11 @@ def windows(tf25: pd.DataFrame, segments: pd.DataFrame, cfg: WindowConfig) -> pd
         f0, f1 = int(round(s.t0 * HZ)), int(round(s.t1 * HZ))
         n = max(1, int(np.ceil((f1 - f0) / (cfg.max_len_s * HZ))))
         edges = np.linspace(f0, f1, n + 1).astype(int)
-        for a, b in zip(edges[:-1], edges[1:], strict=True):
+        ov = int(round(cfg.overlap_s * HZ / 2))
+        spans = [
+            (max(a - ov, f0), min(b + ov, f1)) for a, b in zip(edges[:-1], edges[1:], strict=True)
+        ]
+        for a, b in spans:
             if (b - a) / HZ < cfg.min_len_s:
                 continue
             bw = ball[(ball["frame"] >= a) & (ball["frame"] <= b)]
@@ -160,6 +166,48 @@ def windows(tf25: pd.DataFrame, segments: pd.DataFrame, cfg: WindowConfig) -> pd
                 )
             )
     return pd.DataFrame(rows)
+
+
+def detect_candidates(
+    tf25: pd.DataFrame,
+    wins: pd.DataFrame,
+    spec: CourtSpec,
+    ccfg: CandidateConfig,
+) -> pd.DataFrame:
+    """Recall-first PnR candidates per window (plays/candidates.py), with the window's teams;
+    duplicates from overlapping windows (same ball handler within dedupe_s) are merged."""
+    found = []
+    for w in wins.itertuples():
+        view = build_view(
+            tf25,
+            offense_team=w.offense_team,
+            defense_team=w.defense_team,
+            start_frame=w.start_frame,
+            end_frame=w.end_frame,
+            attack_side=w.attack_side,
+            spec=spec,
+            min_presence=ccfg.lineup_min_presence,
+            max_players=ccfg.lineup_max_players,
+        )
+        c = screen_candidates(view, ccfg)
+        if len(c):
+            found.append(
+                c.assign(seg_id=w.seg_id, offense_team=w.offense_team, defense_team=w.defense_team)
+            )
+    if not found:
+        return pd.DataFrame()
+    df = pd.concat(found, ignore_index=True).sort_values("t")
+    keep, last = [], {}
+    for r in df.itertuples():
+        k = r.screenee_id
+        if k in last and r.t - df.at[last[k], "t"] <= ccfg.dedupe_s:
+            if r.min_sep < df.at[last[k], "min_sep"]:
+                keep[keep.index(last[k])] = r.Index
+                last[k] = r.Index
+            continue
+        keep.append(r.Index)
+        last[k] = r.Index
+    return df.loc[keep].reset_index(drop=True)
 
 
 def detect_pnrs(

@@ -36,12 +36,14 @@ class PossessionView:
         return int(min(np.searchsorted(self.frames, frame), len(self.frames) - 1))
 
 
-def _lineup(df: pd.DataFrame, team: str) -> list[str]:
-    """Entities of `team` present in at least half the frames (handles stray rows)."""
+def _lineup(df: pd.DataFrame, team: str, min_presence: float = 0.5, max_n: int = 5) -> list[str]:
+    """Entities of `team` present in at least `min_presence` of the frames (handles stray
+    rows), the `max_n` most present. CV tracks are fragments of a player, so a CV view may
+    take more than 5 with a lower presence."""
     sub = df[df["team_id"] == team]
     n = df["frame"].nunique()
     counts = sub.groupby("entity_id")["frame"].nunique()
-    ids = counts[counts >= 0.5 * n].sort_values(ascending=False).index[:5]
+    ids = counts[counts >= min_presence * n].sort_values(ascending=False).index[:max_n]
     return sorted(ids)
 
 
@@ -65,6 +67,8 @@ def build_view(
     end_frame: int,
     attack_side: int,
     spec: CourtSpec,
+    min_presence: float = 0.5,
+    max_players: int = 5,
 ) -> PossessionView:
     sl = tracking[(tracking["frame"] >= start_frame) & (tracking["frame"] <= end_frame)]
     sl = normalize_frame(sl, attack_side)
@@ -78,7 +82,8 @@ def build_view(
         elapsed = gc[0] - gc
     else:
         elapsed = t - (t[0] if len(t) else 0.0)
-    off_ids, def_ids = _lineup(sl, offense_team), _lineup(sl, defense_team)
+    off_ids = _lineup(sl, offense_team, min_presence, max_players)
+    def_ids = _lineup(sl, defense_team, min_presence, max_players)
     b = sl[sl["entity_id"] == BALL].set_index("frame")[["x", "y", "z"]].reindex(frames)
     span = (t[-1] - t[0]) * HZ + 1 if len(t) else 0
     return PossessionView(
