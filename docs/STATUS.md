@@ -1,5 +1,44 @@
 # Status — 2026-12-14
 
+## Update: decisions of 2026-12-14 (human-in-the-loop PnRs)
+
+- **Product design:** recall-first PnR candidates on video + human confirmation; coverage only
+  on confirmed PnRs (README "Product design", ROADMAP Phase 2b). Later, Synergy PnR clips can
+  be the candidate source.
+- **Candidates** (`plays/candidates.py`, `configs/video_pnr.yaml`): BH + a teammate within 3 m
+  + any defender within 3 m of the contact point; partial information allowed. On g2 there
+  are 155 candidates in 39 live minutes (36 in 3P).
+- **Confirm mode:**
+  `uv run --extra cv python scripts/video_pnr.py confirm --dir data/interim/cv/LntNlvW63Go/video_pnr --game-id g2 --period 3`
+  Open the printed URL. Each candidate is a 6 s clip at 10 fps, with BH (yellow) and S (blue)
+  marked and a red border at the candidate moment. Keys: y / n / u; space pauses; arrows step.
+  Coverage is optional. The seconds spent per decision are logged.
+- **Coverage with partial info:** classified from BH, S, BHD and SD only, `unclear` when one of
+  them is missing for more than 30% of the window (was `unknown` for a missing SD).
+- **Clock runs corrected:** halftime highlight packages with their own scorebug had been
+  counted as live play. Now g1 has 2305 s in 80 runs and g2 2366 s in 66.
+
+### PnR ground truth: what to watch
+
+**g2 (Mogi x Unifacisa), period 3 = 10:00 of game clock.**
+YouTube `LntNlvW63Go` from **1:16:39 to 1:35:19** (local file `data/raw/video/LntNlvW63Go/full.mp4`,
+same timestamps): https://www.youtube.com/watch?v=LntNlvW63Go&t=4599s
+
+Write one line per real PnR into `data/labels/g2/video_pnr_gt_3P.txt` (template there), with
+the game clock when the screen is set: `3P 6:40`, or `3P 45.2` in the last minute; a note may
+follow. Then:
+
+    uv run --extra cv python scripts/video_pnr.py eval --gt data/labels/g2/video_pnr_gt_3P.txt \
+        --runs data/interim/cv/LntNlvW63Go/clock/runs.csv --track-dir data/interim/cv/LntNlvW63Go/full_r1 \
+        --dir data/interim/cv/LntNlvW63Go/video_pnr --game-id g2 --period 3
+
+It reports the strict pipeline's recall with the funnel (first lost step per real PnR:
+not processed, mapping/truncation, BH unknown, no window, screener not tracked, defender
+matching, thresholds, IDs), the candidates' precision/recall, and, once you've confirmed
+the 3P candidates, the confirmed precision/recall and minutes per game. **Mark the ground
+truth before confirming the candidates**, so the candidates don't steer what you mark.
+
+
 Autonomous session (Simon away ~1.5 h). Numbers below are also in `docs/RESULTS.md`
 (validation / descriptive notes; nothing here is a test-set number). Test games g3/g4 were not
 touched.
@@ -62,19 +101,20 @@ touched.
 - **CPU contention:** clock scans, training and the video pipeline slow each other down a lot
   (three at once is about 10× slower), so I ran them one after another.
 
-## What I need from you
+## What I need from you (updated after the decisions below)
 
-1. **An unbiased validation set for the detector:** ~20 g2 frames boxed from scratch (no
-   pre-labels), or a careful second pass that adds every missed player, referee and ball on
-   the 20 val-g2 frames. Without one of these, round-2 decisions are guesses.
-2. **Finish the keypoint jobs** (job 2 = g1 keypoints, job 4 = g2 val keypoints). The court
-   keypoint model is what fixes g2's unmapped right half and the 16 px calibration jumps.
-3. **Round 2 should target ball and occluded players at screens:** frames from live play near
-   the key with bodies overlapping. I can pre-select candidates from the full runs (frames
-   where a tracked player disappears next to another).
-4. **Decision:** OK to relax the screen rule for CV (e.g. contact distance 1.5 → 2.0 m, or
-   allowing a short gap in the screener's defender)? Judge it on SportVU labels first, as
-   always, never on the training games by eye.
+Still open:
+1. **Keypoint jobs** (job 2 = g1, then job 4 = g2 val): your top priority. They fix the
+   mapping, which the screen rules depend on.
+2. **Unbiased detector validation:** label CVAT task **val-g2-boxes-blank** (task 8, 15 g2
+   live-play frames, no pre-labels) from scratch. Then I report both detectors on it
+   (`scripts/cvat_pull.py` + `scripts/eval_detector.py`).
+3. **Round-2 detector frames** (ball, players overlapping at screens): still to decide.
+   Confirmed PnR clips are now the natural source: frames around confirmed screens are exactly
+   where the detector loses players.
+
+Closed: "relax the strict screen rule?" is superseded by the recall-first candidates + human
+confirmation design.
 
 ## Full-game results
 

@@ -17,6 +17,16 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-14, **game-clock runs corrected**: runs now must be consistent in game order (period
+  never decreases, clock never goes up within a period). Halftime highlight packages with their
+  own scorebug were being counted as live play: g1 2331 → **2305 s in 80 runs (96% of 40 min)**,
+  g2 2385 → **2366 s in 66 runs (99%)**; every quarter now has 567–594 live seconds. The
+  full-game tracking runs above still include those ~20–26 s (not re-run).
+- 2026-12-14, **recall-first PnR candidates** on g2 (live play, `det_r1` tracking,
+  `configs/video_pnr.yaml`): 155 candidates in 39 live minutes (~4 per minute; 36 in 3P).
+  Precision / recall pending Simon's ground truth for g2 3P. First version took views with the
+  SportVU lineup rule (ids present ≥ 50% of a window, 5 per team) and produced 55: CV tracks
+  are fragments, so CV views now take ids present ≥ 10%, up to 10 per team.
 - 2026-12-14, **g1 full game, live play only** (`det_r1`, clock-running intervals from the OCR,
   ~10 Hz; training game, no ground truth): 96.9% of 23,291 frames mapped; best tracker
   BoT-SORT + CMC + stitching: 2179 tracks, median 7.4 s (per segment: 16 tracks, median 7.7 s);

@@ -15,6 +15,24 @@ video → shot filter → detection (YOLO) → tracking → team clustering
 The plays layer is developed first on public NBA SportVU tracking data (2015-16), then runs
 unchanged on tracking data produced by the computer-vision pipeline.
 
+## Product design: candidates + human confirmation
+On broadcast video, a fully automatic PnR detector loses most real PnRs: at the moment of
+the screen the screener and the defenders overlap in the image, so one of them is usually
+not tracked. playread therefore splits the job:
+
+1. **Candidate detection (recall-first).** From the CV tracking, propose every moment that
+   *could* be a ball screen, using partial information: the ball handler, a teammate close to
+   them, and some defender nearby (`plays/candidates.py`, `configs/video_pnr.yaml`).
+2. **Human confirmation.** A coach or analyst watches each candidate as a 6-second clip with
+   the ball handler and screener marked, and presses *yes / no / unclear* (optionally the
+   coverage) — `scripts/video_pnr.py confirm`. About 4 candidates per live minute.
+3. **Coverage analysis on confirmed PnRs only**, from the four roles (BH, S, BHD, SD), with
+   *unclear* when one of them is missing for more than 30% of the window.
+
+Tracked for this design: candidate precision / recall against hand-marked PnRs, and the time
+spent confirming per game. Later, a club's Synergy PnR clips (timestamps) can replace step 1
+as the source of candidates.
+
 ## Results
 Every metric lives in [docs/RESULTS.md](docs/RESULTS.md).
 

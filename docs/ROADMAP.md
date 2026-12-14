@@ -89,9 +89,30 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
 **Done when:** a 2-minute NBB clip → TrackingFrame → the Phase 0 animator shows a plausible
 top-down replay, and every metric above is in RESULTS.md.
 
+## Phase 2b — Video PnRs, human in the loop (decided 2026-12-14)
+Fully automatic PnR detection on broadcast video found 7 PnRs in 80 live minutes (SportVU:
+~40–50 per game). **Product design: recall-first candidate detection + human confirmation**,
+coverage only on confirmed PnRs (README, "Product design"). Later: the club's Synergy PnR
+clips as the candidate source instead.
+- [x] Recall-first candidates (`plays/candidates.py`): BH + S + a nearby defender, partial
+      information allowed; thresholds in `configs/video_pnr.yaml`
+- [x] Confirm mode (`scripts/video_pnr.py confirm`): clip, yes / no / unclear (+ coverage), time
+      per decision logged
+- [x] Coverage classifier works with partial info: BH, S, BHD, SD only; `unclear` when a role is
+      missing > 30% of the window
+- [x] Game clock from the scorebug (live segments, game time), used to map hand-marked PnRs
+- [ ] Ground truth: Simon marks every real PnR in g2 3P (10 game minutes) by game clock
+- [ ] Metrics: candidate precision / recall vs ground truth; strict-pipeline recall + funnel
+      (where real PnRs are lost); confirmation minutes per game
+- [ ] Unbiased detector validation (blank task val-g2-boxes-blank, labelled from scratch)
+- [ ] Court keypoint model (round-1 keypoint jobs) → re-run, re-measure the funnel
+
+**Done when:** candidate recall ≥ 90% on the g2 3P ground truth at a confirmation cost Simon
+accepts (target ≤ 15 min per game), all numbers in RESULTS.md.
+
 ## Phase 3 — NBB opponent report (week 4–5)
 - [ ] Pick Unifacisa's next opponent; collect their last 3–4 games (NBB YouTube, personal use)
-- [ ] Run pipeline → screens/PnRs → coverage per opponent
+- [ ] Run pipeline → PnR candidates → confirm → coverage per opponent
 - [ ] Hand-check a sample of 30 PnRs → report real accuracy on NBB footage
 - [ ] Report (HTML → PDF, Portuguese): coverage mix, by ball handler, by side, 3–5 top-down
       diagrams of their most common actions, short "how to attack it" notes
@@ -107,7 +128,8 @@ top-down replay, and every metric above is in RESULTS.md.
 
 ## Later (only if a club is interested)
 - Use club's own wide-angle footage instead of broadcast
-- Use Synergy play-type tags/timestamps as weak labels (if the club shares access)
+- Use Synergy play-type tags/timestamps as weak labels (if the club shares access); Synergy PnR
+  clips as the candidate source for confirmation (Phase 2b)
 - Set recognition (Horns, Spain PnR, Floppy…) via trajectory clustering (DTW)
 - Swap detector to a permissive license before any commercial use (see CLAUDE.md)
 - Simple web app: upload games → report
