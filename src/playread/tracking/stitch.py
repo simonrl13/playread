@@ -126,7 +126,9 @@ def stitch(dets: pd.DataFrame, cfg: StitchConfig) -> pd.DataFrame:
         sizes = seg.groupby("track_id")["frame"].transform("size")
         keep = seg[(seg["track_id"] >= 0) & (sizes >= cfg.min_tracklet_frames)]
         m = stitch_segment(keep, cfg)
-        ids = keep["track_id"].map(m)
+        # tracklets without a summary (e.g. no court position: all boxes truncated by an
+        # overlay) aren't linked and keep their own id
+        ids = keep["track_id"].map(m).fillna(keep["track_id"])
         out.loc[keep.index, "stitched_id"] = [f"{seg_id}_{int(i)}" for i in ids]
     return out
 

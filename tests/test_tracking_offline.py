@@ -41,6 +41,15 @@ def test_stitch_links_continuation_and_not_other_team():
     assert ids[1] == ids[2] and ids[3] != ids[1]
 
 
+def test_stitch_keeps_tracklets_without_positions():
+    a = _track(1, 0.0, 2.0, 0.0, 2.0)
+    b = _track(2, 0.0, 2.0, 5.0, 0.0)
+    b[["x", "y"]] = np.nan  # e.g. every box truncated by the scorebug
+    out = stitch(pd.concat([a, b]), StitchConfig())
+    ids = out.groupby("track_id")["stitched_id"].first()
+    assert ids[2] == "0_2" and ids[1] != ids[2]
+
+
 def test_stitch_rejects_far_jump_and_overlap():
     a = _track(1, 0.0, 2.0, 0.0, 0.0)
     far = _track(2, 2.2, 3.0, 8.0, 0.0)
