@@ -166,3 +166,30 @@ def to_cvat_shapes(
                 }
             )
     return shapes
+
+
+def boxes_to_yolo(
+    shapes: list[dict],
+    frame_names: list[str],
+    label_names: dict[int, str],
+    size: tuple[int, int],
+) -> dict[str, list[str]]:
+    """CVAT rectangle shapes -> YOLO label lines per image name (class order DET_CLASSES).
+    `size` = (width, height) of the images. Frames without boxes get an empty list (an image
+    with nothing to detect is still a valid negative). Non-box labels are ignored."""
+    w, h = size
+    out: dict[str, list[str]] = {n: [] for n in frame_names}
+    for s in shapes:
+        name = label_names.get(s["label_id"])
+        if s["type"] != "rectangle" or name not in DET_CLASSES or s.get("outside"):
+            continue
+        x0, y0, x1, y1 = s["points"]
+        x0, x1 = sorted((min(max(x0, 0), w), min(max(x1, 0), w)))
+        y0, y1 = sorted((min(max(y0, 0), h), min(max(y1, 0), h)))
+        if x1 - x0 < 1 or y1 - y0 < 1:
+            continue
+        cx, cy, bw, bh = (x0 + x1) / 2 / w, (y0 + y1) / 2 / h, (x1 - x0) / w, (y1 - y0) / h
+        out[frame_names[s["frame"]]].append(
+            f"{DET_CLASSES.index(name)} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}"
+        )
+    return out
