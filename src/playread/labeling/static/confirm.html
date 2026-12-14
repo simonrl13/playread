@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>playread — confirm PnR candidates</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: 8px 14px; background: #222; display: flex; gap: 18px; align-items: center; }
+  main { display: flex; gap: 14px; padding: 12px; }
+  #clip { width: 960px; height: 540px; background: #000; object-fit: contain; }
+  aside { min-width: 280px; }
+  button { font-size: 16px; padding: 10px 16px; margin: 4px 4px 4px 0; cursor: pointer; }
+  .yes { background: #2e7d32; color: #fff; } .no { background: #c62828; color: #fff; }
+  .unclear { background: #757575; color: #fff; }
+  select, textarea { width: 100%; font-size: 14px; margin: 4px 0 10px; }
+  .muted { color: #999; } #err { color: #ff8a80; }
+  kbd { background: #333; padding: 1px 5px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Confirm PnR candidates</b>
+  <span id="progress" class="muted"></span>
+  <span id="spent" class="muted"></span>
+</header>
+<main>
+  <div>
+    <img id="clip" alt="candidate clip">
+    <div>
+      <input id="seek" type="range" min="0" value="0" style="width: 960px">
+    </div>
+    <div class="muted">
+      <kbd>space</kbd> play/pause · <kbd>←</kbd>/<kbd>→</kbd> step ·
+      <kbd>y</kbd> yes · <kbd>n</kbd> no · <kbd>u</kbd> unclear
+    </div>
+  </div>
+  <aside>
+    <div id="info"></div>
+    <p class="muted">BH = ball handler, S = screener (the candidate's guess). Is there a real
+      pick-and-roll around the middle of the clip?</p>
+    <button class="yes" data-v="yes">Yes (y)</button>
+    <button class="no" data-v="no">No (n)</button>
+    <button class="unclear" data-v="unclear">Unclear (u)</button>
+    <div>Coverage (optional, only for yes):</div>
+    <select id="coverage"><option value="">—</option></select>
+    <div>Notes:</div>
+    <textarea id="notes" rows="3" maxlength="500"></textarea>
+    <div id="err"></div>
+  </aside>
+</main>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const api = (path, opts = {}) =>
+  fetch(path, { ...opts, headers: { "X-Token": token, "Content-Type": "application/json" } });
+let items = [], cur = null, frames = [], idx = 0, playing = true, timer = null, shownAt = 0;
+let spent = 0;
+
+async function init() {
+  const meta = await (await api("/api/meta")).json();
+  for (const c of meta.vocab.coverages) {
+    const o = document.createElement("option"); o.value = c; o.textContent = c;
+    document.getElementById("coverage").appendChild(o);
+  }
+  items = await (await api("/api/items")).json();
+  next();
+}
+
+function progress() {
+  const done = items.filter(i => i.labeled).length;
+  document.getElementById("progress").textContent = `${done} / ${items.length} done`;
+  document.getElementById("spent").textContent = `this session: ${Math.round(spent)} s`;
+}
+
+async function next() {
+  progress();
+  const todo = items.find(i => !i.labeled);
+  if (!todo) { document.getElementById("info").innerHTML = "<b>All candidates done.</b>"; return; }
+  await show(todo.key);
+}
+
+async function show(key) {
+  cur = await (await api(`/api/item?key=${encodeURIComponent(key)}`)).json();
+  document.getElementById("info").innerHTML =
+    `<b>${cur.clock}</b><br><span class="muted">${cur.key}</span>`;
+  frames.forEach(u => URL.revokeObjectURL(u));
+  frames = await Promise.all([...Array(cur.n_frames).keys()].map(async i => {
+    const r = await api(`/api/frame?key=${encodeURIComponent(key)}&i=${i}`);
+    return URL.createObjectURL(await r.blob());
+  }));
+  const seek = document.getElementById("seek");
+  seek.max = frames.length - 1;
+  document.getElementById("coverage").value = cur.existing?.coverage || "";
+  document.getElementById("notes").value = cur.existing?.notes || "";
+  idx = 0; playing = true; shownAt = performance.now();
+  play();
+}
+
+function draw() {
+  document.getElementById("clip").src = frames[idx];
+  document.getElementById("seek").value = idx;
+}
+
+function play() {
+  clearInterval(timer);
+  timer = setInterval(() => { if (playing) { idx = (idx + 1) % frames.length; draw(); } },
+                      1000 / (cur?.fps || 10));
+  draw();
+}
+
+async function submit(v) {
+  if (!cur) return;
+  const elapsed = (performance.now() - shownAt) / 1000;
+  const labels = {
+    is_pnr: v,
+    coverage: v === "yes" ? (document.getElementById("coverage").value || null) : null,
+    notes: document.getElementById("notes").value,
+    elapsed_s: Math.min(elapsed, 3600),
+  };
+  const r = await api("/api/label", { method: "POST", body: JSON.stringify({ key: cur.key, labels }) });
+  const res = await r.json();
+  if (!r.ok) { document.getElementById("err").textContent = res.error; return; }
+  document.getElementById("err").textContent = "";
+  spent += elapsed;
+  items.find(i => i.key === cur.key).labeled = true;
+  next();
+}
+
+document.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => submit(b.dataset.v));
+document.getElementById("seek").oninput = e => { playing = false; idx = +e.target.value; draw(); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.key === " ") { playing = !playing; e.preventDefault(); }
+  else if (e.key === "ArrowRight") { playing = false; idx = Math.min(idx + 1, frames.length - 1); draw(); }
+  else if (e.key === "ArrowLeft") { playing = false; idx = Math.max(idx - 1, 0); draw(); }
+  else if (e.key === "y") submit("yes");
+  else if (e.key === "n") submit("no");
+  else if (e.key === "u") submit("unclear");
+});
+init();
+</script>
+</body>
+</html>

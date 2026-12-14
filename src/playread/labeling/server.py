@@ -85,11 +85,13 @@ class LabelApp:
         return self.store.append(mode, key, clean, pred=it.pred, labeler=self.labeler)
 
 
-def make_handler(app: LabelApp, port: int):
+def secure_base(token_of, port: int):
+    """BaseHTTPRequestHandler subclass with the guard every local tool server uses: the Host
+    header must be the local address (blocks DNS rebinding), /api/ calls need the session
+    token, responses are no-store / nosniff. `token_of()` returns the current token."""
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-    page = resources.files("playread.labeling").joinpath("static/label.html").read_bytes()
 
-    class Handler(BaseHTTPRequestHandler):
+    class Secure(BaseHTTPRequestHandler):
         server_version = "playread-label"
 
         def log_message(self, fmt, *args):  # quiet: no request logging to the console
@@ -113,11 +115,18 @@ def make_handler(app: LabelApp, port: int):
                 self._json(HTTPStatus.FORBIDDEN, {"error": "bad host"})
                 return False
             if urlparse(self.path).path.startswith("/api/"):
-                if not secrets.compare_digest(self.headers.get("X-Token", ""), app.token):
+                if not secrets.compare_digest(self.headers.get("X-Token", ""), token_of()):
                     self._json(HTTPStatus.FORBIDDEN, {"error": "bad token"})
                     return False
             return True
 
+    return Secure
+
+
+def make_handler(app: LabelApp, port: int):
+    page = resources.files("playread.labeling").joinpath("static/label.html").read_bytes()
+
+    class Handler(secure_base(lambda: app.token, port)):
         def do_GET(self):
             if not self._guard():
                 return

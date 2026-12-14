@@ -6,6 +6,8 @@ Two modes:
                 classifier, the defense-set detector and ball-screen recall/precision.
   pnr         — one detected PnR: is it a real PnR, how was it defended, what came of it.
                 Measures PnR precision; coverage labels train/evaluate the coverage classifier.
+  video_pnr   — confirm mode on video: one candidate clip, real PnR yes / no / unclear,
+                optional coverage, and the seconds spent deciding (confirmation cost).
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ OUTCOMES = (
 )
 SHOT_OUTCOMES = frozenset({"bh_shot", "pass_shot", "roll_pop_finish"})
 SHOT_ZONES = ("rim", "paint", "midrange", "corner3", "above_break3")
-MODES = ("possessions", "pnr")
+MODES = ("possessions", "pnr", "video_pnr")
 MAX_NOTES = 500
 
 
@@ -91,3 +93,17 @@ def validate_pnr_label(d: dict) -> dict:
         "shot_zone": zone,
         "notes": _notes(d),
     }
+
+
+MAX_ELAPSED_S = 3600.0
+
+
+def validate_confirm_label(d: dict) -> dict:
+    is_pnr = _choice(d, "is_pnr", IS_PNR, required=True)
+    coverage = _choice(d, "coverage", COVERAGES)
+    if is_pnr != "yes" and coverage:
+        raise LabelError("coverage only for real PnRs (is_pnr = yes)")
+    el = d.get("elapsed_s")
+    if isinstance(el, bool) or not isinstance(el, (int, float)) or not 0 <= el <= MAX_ELAPSED_S:
+        raise LabelError("elapsed_s must be seconds between 0 and 3600")
+    return {"is_pnr": is_pnr, "coverage": coverage, "elapsed_s": float(el), "notes": _notes(d)}
