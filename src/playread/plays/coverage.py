@@ -8,6 +8,8 @@ rim R, in attack-normalized coordinates. Precedence: blitz > switch > hedge > dr
   hedge  : SD steps up to (or above) P's level near BH, then recovers to S
   drop   : SD stays deeper than P (toward R), near the P-R line, without touching BH
   ice    : needs pre-screen positioning — Phase 2+, reported as "other"
+  unclear: BH, S, BHD or SD is missing (no id, or no position) in more than `max_missing` of
+           the window -- common on CV data; features use the frames where all four are seen
 Inputs are TrackingFrame + Possession + PnR tables only (SportVU or CV).
 """
 
@@ -21,7 +23,7 @@ import pandas as pd
 from playread.court.spec import CourtSpec
 from playread.plays.view import HZ, PossessionView, build_view
 
-COVERAGES = ("blitz", "switch", "hedge", "drop", "other", "unknown")
+COVERAGES = ("blitz", "switch", "hedge", "drop", "other", "unclear", "unknown")
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class SwitchConfig:
 @dataclass(frozen=True)
 class CoverageConfig:
     window_after_screen: float = 2.0
+    max_missing: float = 0.3  # a role missing in more of the window than this -> "unclear"
     drop: DropConfig = field(default_factory=DropConfig)
     hedge: HedgeConfig = field(default_factory=HedgeConfig)
     blitz: BlitzConfig = field(default_factory=BlitzConfig)
@@ -91,24 +94,34 @@ def _dist_to_segment(p: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
 def coverage_features(
     view: PossessionView, pnr: pd.Series | dict, cfg: CoverageConfig
 ) -> dict | None:
-    """Window features for one PnR; None if a role or position is missing."""
+    """Window features for one PnR from BH, S, BHD and SD only. {"unclear": True, ...} when
+    a role has no id or no position in more than `max_missing` of the window (features are
+    computed on the frames where all four are seen); None if the window is too short."""
     ids = [pnr.get("screenee_id"), pnr.get("screener_id")]
     dids = [pnr.get("screenee_def_id"), pnr.get("screener_def_id")]
-    if any(not isinstance(e, str) for e in ids + dids):
-        return None
-    if any(e not in view.off_ids for e in ids) or any(e not in view.def_ids for e in dids):
-        return None
     i0 = view.index_of(int(pnr["frame"]))
     clock = view.elapsed if np.ptp(view.elapsed[i0:]) > 0 else view.t  # stopped clock: wall time
     i1 = int(np.searchsorted(clock, clock[i0] + cfg.window_after_screen, side="right")) - 1
     sl = slice(i0, max(i1, i0) + 1)
-    bh = view.off[sl, view.off_ids.index(ids[0])]
-    s = view.off[sl, view.off_ids.index(ids[1])]
-    bhd = view.deff[sl, view.def_ids.index(dids[0])]
-    sd = view.deff[sl, view.def_ids.index(dids[1])]
-    if any(np.isnan(a).any() for a in (bh, s, bhd, sd)) or len(bh) < 3:
+    n = len(view.t[sl])
+    if n < 3:
         return None
-    t = view.t[sl]
+
+    def track(e, pool, arr):
+        if not isinstance(e, str) or e not in pool:
+            return np.full((n, 2), np.nan)
+        return arr[sl, pool.index(e)]
+
+    bh, s = (track(e, view.off_ids, view.off) for e in ids)
+    bhd, sd = (track(e, view.def_ids, view.deff) for e in dids)
+    missing = [float(np.isnan(a).any(axis=1).mean()) for a in (bh, s, bhd, sd)]
+    if max(missing) > cfg.max_missing:
+        return {"unclear": True, "max_missing": max(missing)}
+    seen = ~np.isnan(np.stack([bh, s, bhd, sd])).any(axis=(0, 2))
+    if seen.sum() < 3:
+        return {"unclear": True, "max_missing": max(missing)}
+    bh, s, bhd, sd = bh[seen], s[seen], bhd[seen], sd[seen]
+    t = view.t[sl][seen]
     d = lambda a, b: np.hypot(*(a - b).T)  # noqa: E731
     P, R = np.array([float(pnr["x"]), float(pnr["y"])]), view.rim
     depth = np.hypot(*(P - R)) - d(sd, R[None, :])  # > 0: SD deeper than P (toward rim)
@@ -137,6 +150,8 @@ def coverage_features(
 def classify_coverage(f: dict | None, cfg: CoverageConfig) -> str:
     if f is None:
         return "unknown"
+    if f.get("unclear"):
+        return "unclear"
     if f["blitz_s"] >= cfg.blitz.min_duration and not f["sd_recovered"]:
         return "blitz"  # a trap stays on BH; if SD gets back to S it is a hedge candidate
     if f["switch_fraction"] >= cfg.switch.min_fraction:
@@ -178,6 +193,7 @@ def classify_pnrs(
             spec=spec,
         )
         f = coverage_features(view, p._asdict(), cfg)
-        rows.append({"coverage": classify_coverage(f, cfg), **(f or dict.fromkeys(FEATURES))})
+        feats = f if f is not None and not f.get("unclear") else dict.fromkeys(FEATURES)
+        rows.append({"coverage": classify_coverage(f, cfg), **feats})
     extra = pd.DataFrame(rows, index=pnrs.index, columns=["coverage", *FEATURES])
     return pd.concat([pnrs, extra], axis=1)

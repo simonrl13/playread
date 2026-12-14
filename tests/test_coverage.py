@@ -108,8 +108,8 @@ def test_sd_wandering_off_is_other():
     assert coverage_of(scene(sd))[0] == "other"
 
 
-def test_missing_screener_defender_is_unknown():
-    assert coverage_of(scene(still(8.5, 0.0)), {**PNR, "screener_def_id": None})[0] == "unknown"
+def test_missing_screener_defender_is_unclear():
+    assert coverage_of(scene(still(8.5, 0.0)), {**PNR, "screener_def_id": None})[0] == "unclear"
 
 
 def test_thresholds_come_from_config():
@@ -131,3 +131,22 @@ def test_classify_pnrs_table():
     out = classify_pnrs(trk, poss, pd.DataFrame([PNR]), NBA, CoverageConfig())
     assert out.loc[0, "coverage"] == "drop"
     assert out.loc[0, "sd_median_depth"] == pytest.approx(3.7, abs=0.4)
+
+
+def _drop_trk_with_gap(frac):
+    """Drop scene with SD's rows removed for `frac` of the 2 s judging window."""
+    sd = path((1.5, (5.8, 0.0)), (2.0, (8.5, 0.0)))
+    trk = scene(sd)
+    n = int(round(frac * 2.0 * 25))
+    gone = (trk["entity_id"] == "d1") & trk["frame"].between(T0 + 5, T0 + 4 + n)
+    return trk[~gone]
+
+
+def test_partial_info_short_gap_still_classified():
+    cov, f = coverage_of(_drop_trk_with_gap(0.2))
+    assert cov == "drop", f
+
+
+def test_partial_info_long_gap_is_unclear():
+    cov, f = coverage_of(_drop_trk_with_gap(0.5))
+    assert cov == "unclear" and f["max_missing"] > 0.3
