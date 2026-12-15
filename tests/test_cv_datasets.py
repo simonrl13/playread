@@ -1,6 +1,8 @@
 import pytest
 
-pytest.importorskip("supervision")
+from tests import CV_SKIP
+
+pytest.importorskip("supervision", reason=CV_SKIP)
 
 from playread.cv.datasets import ROBOFLOW_PLAYER_DET, remap_label_lines  # noqa: E402
 from playread.cv.detector import DET_CLASSES  # noqa: E402

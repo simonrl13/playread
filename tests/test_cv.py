@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 
-cv2 = pytest.importorskip("cv2")
-sv = pytest.importorskip("supervision")
+from tests import CV_SKIP
+
+cv2 = pytest.importorskip("cv2", reason=CV_SKIP)
+sv = pytest.importorskip("supervision", reason=CV_SKIP)
 
 from playread.court import FIBA  # noqa: E402
 from playread.court.homography import (  # noqa: E402

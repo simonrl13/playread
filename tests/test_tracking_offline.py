@@ -13,6 +13,7 @@ from playread.tracking.ball import (
     smooth_holders,
 )
 from playread.tracking.stitch import StitchConfig, interpolate_gaps, stitch
+from tests import CV_SKIP
 
 FPS = 30.0
 
@@ -109,7 +110,7 @@ def test_smooth_removes_flicker():
     assert set(out["holder"]) == {"a"}
 
 
-cv2 = pytest.importorskip("cv2")
+cv2 = pytest.importorskip("cv2", reason=CV_SKIP)
 from playread.cv.segments import SegmentConfig, flag_replays, split_segments  # noqa: E402
 
 

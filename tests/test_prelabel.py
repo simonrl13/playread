@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 
-pytest.importorskip("cv2")
-pytest.importorskip("supervision")
+from tests import CV_SKIP
+
+pytest.importorskip("cv2", reason=CV_SKIP)
+pytest.importorskip("supervision", reason=CV_SKIP)
 
 from playread.court.homography import fit_homography, landmarks  # noqa: E402
 from playread.court.spec import FIBA  # noqa: E402
