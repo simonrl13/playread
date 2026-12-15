@@ -161,8 +161,11 @@ no replays, other-game inserts or close-ups. Three jobs of 50 frames.
 
 At least 4 points that are not all on one line are needed for a frame to count. Six to ten
 well-spread points are better (both key corners, the free-throw line, a baseline corner,
-the half-court points). Time per frame has not been measured; expect more than the 1.5–2 min
-of pre-labelled frames.
+the half-court points).
+
+**Time per frame (to be measured):** not measured yet; expect more than the 1.5–2 min of
+pre-labelled frames. Simon times his first 10 frames and reports the minutes per frame; Claude
+then replaces this paragraph with the measured figure and the estimate for all 150 frames.
 
 When a job is done: Menu → *Change job state* → **completed**.
 

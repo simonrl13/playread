@@ -117,6 +117,10 @@ This is an engineering summary, not legal advice.
 | `requests` 2.34 | Apache-2.0 | Package metadata |
 | Roboflow datasets (court keypoints, player detection) | CC BY 4.0 | Dataset pages; attribution if weights or images are published |
 
+**Decision (2026-12-15): AGPL-3.0 is accepted for now**, because playread is a public portfolio
+repo, not a product. **Revisit if commercialised**: before any club pays, pick one of the three
+ways out below.
+
 **Now (public portfolio repo):** fine. AGPL lets anyone use, study and modify the code, as long
 as whoever distributes it, or serves it to users over a network, also offers the source.
 Only `cv/detector.py` imports ultralytics.
