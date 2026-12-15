@@ -100,4 +100,15 @@ No footage, datasets or weights are stored in this repo. Game footage belongs to
 holders and is only used for analysis. See [SECURITY.md](SECURITY.md).
 
 ## License
-TBD. Note: depends on `ultralytics` (AGPL-3.0).
+The repo's own license is not chosen yet. The CV front end depends on `ultralytics`, which is
+**AGPL-3.0**, and so are its YOLO26 weights and, per Ultralytics, every model trained with it
+(checked 2026-12-15: package metadata and the license string inside each `.pt` file).
+
+- **Portfolio / research use:** fine as it is.
+- **A paid product for a team or club:** either open-source the whole product under AGPL-3.0,
+  buy an Ultralytics Enterprise License, or swap in a permissive detector (for example RF-DETR's
+  Apache-2.0 sizes, with supervision's MIT ByteTrack) and retrain. Only `cv/detector.py` imports
+  ultralytics, so the swap is local.
+
+Details, sources and the license of every other dependency: [SECURITY.md](SECURITY.md#licenses).
+Not legal advice.

@@ -49,14 +49,15 @@ Keep this file updated whenever a dependency, data source, secret or external se
   (maintenance, license, download count).
 - Run `pip-audit` (or `uv pip audit` equivalent) before each release/tag.
 - CV dependencies (`ultralytics`, `supervision`, `opencv-python`, and through them `torch`) are
-  an optional extra (`uv sync --extra cv`); CI and the core package don't install them.
+  an optional extra (`uv sync --extra cv`); the core package doesn't need them. CI's `lint-test`
+  job installs no extra; the `cv-cpu` job installs the extra without torch, torchvision,
+  ultralytics and the CUDA wheels (see `.github/workflows/ci.yml`).
 - pre-commit runs `gitleaks` (secrets) and `detect-private-key` on every commit, and
   `nbstripout` strips notebook outputs. Don't bypass with `--no-verify`.
 - CI (GitHub Actions) uses only official actions (`actions/checkout`, `astral-sh/setup-uv`)
   pinned to full commit SHAs,
   `permissions: contents: read`, no secrets.
-- Licenses: `ultralytics` is AGPL-3.0 (see CLAUDE.md — keep detector swappable before any closed
-  commercial use). `supervision` is MIT.
+- Licenses: see [Licenses](#licenses) below.
 
 ## Local labelling server
 - `scripts/label.py` runs a stdlib HTTP server for hand-labelling. It binds to `127.0.0.1`
@@ -98,6 +99,52 @@ Much of this repo is written with Claude Code. Before merging:
   LGPD (Brazil) / GDPR (EU) apply — data processing agreement with the club, store only what's
   needed, delete on request, no sharing between clubs.
 - Reports for a club are confidential to that club.
+
+## Licenses
+
+Checked on 2026-12-15 against the installed packages, the weight files and the vendors' pages.
+This is an engineering summary, not legal advice.
+
+| Component | License | How it was checked |
+|---|---|---|
+| `ultralytics` 8.4.233 (detector, pose model, ByteTrack/BoT-SORT trackers) | **AGPL-3.0** | Package metadata (`License: AGPL-3.0`), bundled LICENSE file, [GitHub LICENSE](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) |
+| `yolo26m.pt`, `yolo26m-pose.pt` (and `yolo26l.pt`) | **AGPL-3.0** | Each checkpoint stores `license: AGPL-3.0 (https://ultralytics.com/license)`; the release page states no other license |
+| Weights we train with ultralytics (`det_r1`, `court_kp_v1`, ...) | **AGPL-3.0** per Ultralytics | Our `court_kp_v1/best.pt` carries the same license string; [Ultralytics](https://www.ultralytics.com/license): "All Ultralytics YOLO trained models fall under the AGPL-3.0 License by default." |
+| `supervision` 0.33 | MIT | Package metadata |
+| `opencv-python` 5.1 | Apache-2.0 | Package metadata |
+| `torch` 2.11 | BSD-3-Clause | Package metadata |
+| `lap` 0.5 | BSD-2-Clause | Package metadata |
+| `requests` 2.34 | Apache-2.0 | Package metadata |
+| Roboflow datasets (court keypoints, player detection) | CC BY 4.0 | Dataset pages; attribution if weights or images are published |
+
+**Now (public portfolio repo):** fine. AGPL lets anyone use, study and modify the code, as long
+as whoever distributes it, or serves it to users over a network, also offers the source.
+Only `cv/detector.py` imports ultralytics.
+
+**If playread becomes a paid product for a team or club**, AGPL-3.0 has two consequences:
+- *Section 13 (network use):* clubs that use a hosted playread interact with the
+  ultralytics-based program over a network. The complete source of that program, our code
+  included, must be offered to them under AGPL. Clubs could share it, and so could competitors.
+- *Ultralytics' own reading is broader:* an Enterprise License is "required if you want to use
+  Ultralytics YOLO without open-sourcing your entire project". It names SaaS platforms, internal
+  tools, R&D that isn't fully open, and "custom-trained or fine-tuned YOLO models in a
+  proprietary or commercial setting". There are no public prices: quotes are per organization.
+
+Three ways out, in order of cost to the code:
+1. **Open-source the product under AGPL-3.0** and sell the service, data and support. No code
+   change, but anyone may run their own copy.
+2. **Buy an Ultralytics Enterprise License** before the first paying club. No code change.
+3. **Replace ultralytics** behind the `cv/detector.py` interface:
+   - [RF-DETR](https://github.com/roboflow/rf-detr): the `rfdetr` package and the Nano / Small /
+     Medium / Large detection, segmentation and keypoint models are Apache-2.0. Its Atto /
+     Femto / Pico / XL / 2XL detection models are under Roboflow's PML 1.0, which needs a paid
+     add-on for commercial self-hosting. Use only the Apache-2.0 sizes.
+   - the trackers come from ultralytics too: use the MIT ByteTrack in `supervision`;
+   - retrain the detector and the court keypoint model. Under Ultralytics' terms the weights
+     trained with ultralytics stay AGPL-3.0 and cannot be carried over; the labels can be.
+
+Not checked: whether either license reaches outputs (tracking tables, reports). Ask a lawyer,
+or Ultralytics, before charging anyone.
 
 ## If this becomes a web product (later)
 - Auth on every endpoint; per-club data isolation (tenant id on every query).
