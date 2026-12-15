@@ -2,9 +2,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytest.importorskip("cv2")
-pytest.importorskip("supervision")
-pytest.importorskip("ultralytics")
+from tests import CV_SKIP, TORCH_SKIP
+
+pytest.importorskip("cv2", reason=CV_SKIP)
+pytest.importorskip("supervision", reason=CV_SKIP)
+pytest.importorskip("ultralytics", reason=TORCH_SKIP)
 
 from playread.cv.run import TrackRunConfig, affine_fit, retrack  # noqa: E402
 

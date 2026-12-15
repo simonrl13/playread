@@ -137,3 +137,51 @@ Each frame has one `court` skeleton with 33 points.
 **Expected time:** about 1.5–2 min per frame, about 1.5–2 h for 60 frames.
 
 When a job is done: Menu → *Change job state* → **completed**, then tell Claude.
+
+## 5. Court points from scratch (task `kp-g1`, 150 frames, no pre-labels)
+
+This task exists to fine-tune the court-keypoint model on the Unifacisa arena, where it fits
+only 26% of frames (docs/RESULTS.md). The frames have **no pre-labels**, so nothing a model
+guessed can creep into the labels.
+
+**Which frames:** 150 game-view frames from g1 (Unifacisa x Brasília), spread over the whole
+game, at least 8 s apart and at least 5 s from the 60 frames of `r1-g1-keypoints`. Picked by
+`scripts/kp_label_task.py` without any homography, from the run's game-view camera segments:
+no replays, other-game inserts or close-ups. Three jobs of 50 frames.
+
+**Per frame:**
+1. In the left toolbar pick **Draw new skeleton**, label `court`, and drag a box over the
+   visible floor. The 33-point template appears inside the box.
+2. Drag each point you can see onto its line intersection (names and rules: section 4).
+3. Switch every point that is not in the picture, or that you can't place within about half a
+   meter, to **outside** (right sidebar, expand the `court` object). Points left where the
+   template dropped them would become wrong labels.
+4. Hidden by a player, but the lines make the position clear: place it and tick *occluded*.
+5. One skeleton per frame. If a frame shows no usable court, draw nothing: it is skipped.
+
+At least 4 points that are not all on one line are needed for a frame to count. Six to ten
+well-spread points are better (both key corners, the free-throw line, a baseline corner,
+the half-court points).
+
+**Time per frame (to be measured):** not measured yet; expect more than the 1.5–2 min of
+pre-labelled frames. Simon times his first 10 frames and reports the minutes per frame; Claude
+then replaces this paragraph with the measured figure and the estimate for all 150 frames.
+
+When a job is done: Menu → *Change job state* → **completed**.
+
+**Export** (Claude or you):
+```powershell
+uv run --no-sync python scripts/kp_label_export.py kp-g1 `
+    --images data/interim/labelling/kp_g1/images --out data/interim/datasets/nbb_kp_g1
+```
+It writes a YOLO pose dataset in the model's 33-point layout. The center-circle and
+free-throw-circle points have no slot in the model, so they are dropped there but kept in
+`points_fiba.json`. It also writes `qa.csv`, which fits one homography per frame to your points
+and lists frames to look at again:
+- **off the fit:** a point more than 8 px from where the other points put it (a dragged or
+  mislabelled point);
+- **not a main-camera view:** the points only fit with left/right or far/near swapped (for
+  example `left_*` names used on the right basket).
+
+Fix those frames in CVAT and export again; the train/val split (every 5th 4-minute block of
+video is val) does not change between exports.

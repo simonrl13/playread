@@ -24,3 +24,36 @@ jobs:
         run: uv run ruff format --check .
       - name: Tests
         run: uv run pytest -q
+
+  cv-cpu:
+    # CV tests on a CPU runner: the locked `cv` extra minus torch, torchvision, ultralytics and
+    # the CUDA wheels (several GB). Geometry, homography, keypoint eval, camera segments, MOT
+    # metrics and stitching run here; tests that need torch/ultralytics skip with a reason.
+    runs-on: ubuntu-latest
+    env:
+      PLAYREAD_REQUIRE_CV: "1"  # tests/conftest.py: fail, don't skip, if cv2/supervision are missing
+      UV_NO_SYNC: "1"  # `uv run` must not re-sync (that would install torch)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - name: System libraries for OpenCV
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgl1 libglib2.0-0
+      - name: Install (core + dev + cv extra, without the GPU stack)
+        run: >-
+          uv sync --locked --extra cv
+          --no-install-package torch --no-install-package torchvision
+          --no-install-package ultralytics --no-install-package ultralytics-thop
+          --no-install-package triton --no-install-package cuda-toolkit
+          --no-install-package cuda-bindings --no-install-package cuda-pathfinder
+          --no-install-package nvidia-cublas-cu12 --no-install-package nvidia-cuda-runtime-cu12
+          --no-install-package nvidia-cufft-cu12 --no-install-package nvidia-cufile-cu12
+          --no-install-package nvidia-cuda-cupti-cu12 --no-install-package nvidia-curand-cu12
+          --no-install-package nvidia-cusolver-cu12 --no-install-package nvidia-cusparse-cu12
+          --no-install-package nvidia-nvjitlink-cu12 --no-install-package nvidia-cuda-nvrtc-cu12
+          --no-install-package nvidia-nvtx-cu12 --no-install-package nvidia-cudnn-cu12
+          --no-install-package nvidia-cusparselt-cu12 --no-install-package nvidia-nccl-cu12
+          --no-install-package nvidia-nvshmem-cu12
+      - name: Tests (skip reasons listed)
+        run: uv run pytest -q -rs

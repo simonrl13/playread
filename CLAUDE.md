@@ -76,9 +76,13 @@ tests/       pytest; plays/ logic gets real unit tests with synthetic trajectori
   few games must run on a laptop GPU or Colab in reasonable time.
 
 ### ⚠️ Licensing — keep the detector swappable
-`ultralytics` is **AGPL-3.0**. Fine for a public portfolio repo. If this becomes a closed SaaS,
-we need either an Ultralytics enterprise license or a permissively licensed detector
-(e.g. RF-DETR, Apache-2.0). So: all detector calls go through `cv/detector.py` behind a small
+`ultralytics` is **AGPL-3.0**, and so are the YOLO26 weights and any weights we train with it.
+Accepted for now: this is a public portfolio repo, not a product (revisit if commercialised;
+see SECURITY.md#licenses). If this becomes a closed SaaS, we need either an Ultralytics
+enterprise license or a permissively licensed detector, e.g. RF-DETR. Only some RF-DETR sizes
+are Apache-2.0: the `rfdetr` package and the Nano / Small / Medium / Large models. Atto,
+Femto, Pico, XL and 2XL are under Roboflow's PML 1.0 and need a paid licence for commercial
+self-hosting. So: all detector calls go through `cv/detector.py` behind a small
 interface (`detect(frame) -> sv.Detections`). Nothing outside that file imports ultralytics.
 `supervision` is MIT.
 

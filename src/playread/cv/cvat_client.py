@@ -85,10 +85,19 @@ class CvatClient:
                 return t["id"]
         return None
 
-    def create_task(self, project_id: int, name: str, images: list[Path], subset: str) -> int:
-        tid = self._req(
-            "POST", "tasks", json={"name": name, "project_id": project_id, "subset": subset}
-        ).json()["id"]
+    def create_task(
+        self,
+        project_id: int,
+        name: str,
+        images: list[Path],
+        subset: str,
+        segment_size: int | None = None,
+    ) -> int:
+        """`segment_size` = frames per job (CVAT's default: one job for the whole task)."""
+        body = {"name": name, "project_id": project_id, "subset": subset}
+        if segment_size:
+            body["segment_size"] = segment_size
+        tid = self._req("POST", "tasks", json=body).json()["id"]
         files = [
             (f"client_files[{i}]", (p.name, p.open("rb"), "image/jpeg"))
             for i, p in enumerate(sorted(images))

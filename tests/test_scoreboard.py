@@ -2,7 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-pytest.importorskip("cv2")
+from tests import CV_SKIP
+
+pytest.importorskip("cv2", reason=CV_SKIP)
 
 from playread.cv.scoreboard import ClockConfig, game_time, parse_clock, running_segments  # noqa: E402
 

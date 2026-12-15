@@ -1,8 +1,10 @@
 import numpy as np
 import pytest
 
-cv2 = pytest.importorskip("cv2")
-pytest.importorskip("supervision")  # cv.datasets imports cv.detector
+from tests import CV_SKIP
+
+cv2 = pytest.importorskip("cv2", reason=CV_SKIP)
+pytest.importorskip("supervision", reason=CV_SKIP)  # cv.datasets imports cv.detector
 
 from playread.court.homography import project  # noqa: E402
 from playread.court.keypoints import (  # noqa: E402

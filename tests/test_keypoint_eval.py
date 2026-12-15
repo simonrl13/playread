@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
-cv2 = pytest.importorskip("cv2")
+from tests import CV_SKIP
+
+cv2 = pytest.importorskip("cv2", reason=CV_SKIP)
 
 from playread.court.homography import project  # noqa: E402
 from playread.court.keypoints import keypoint_court_positions  # noqa: E402
