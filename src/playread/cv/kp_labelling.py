@@ -111,10 +111,11 @@ class LabelQA:
     outliers: tuple[str, ...]  # points off the RANSAC fit by more than the threshold
     plausible: bool  # the fit is a possible main-camera view
     H: np.ndarray | None  # court (m) -> image (px), RANSAC inliers
+    on_border: tuple[str, ...] = ()  # points on (or past) the image edge: clamped while dragging?
 
     @property
     def ok(self) -> bool:
-        return self.H is not None and self.plausible and not self.outliers
+        return self.H is not None and self.plausible and not self.outliers and not self.on_border
 
 
 def label_qa(
@@ -123,9 +124,13 @@ def label_qa(
     image_size: tuple[int, int],
     residual_px: float = 8.0,
     min_points: int = 4,
+    border_px: float = 3.0,
 ) -> LabelQA:
     """Fit one homography to every labelled point of a frame and report how well they agree.
-    Needs `min_points` points that are not all on one line."""
+    Needs `min_points` points that are not all on one line. Points within `border_px` of the
+    image edge are listed in `on_border`: a point dragged past the edge stays on it, so a
+    point that really lies outside the picture looks like a labelled one. The view check
+    probes at the median labelled point, which is on the court whatever the framing."""
     lm = landmarks(spec)
     names = [n for n, p in points.items() if p[2] > NOT_LABELLED and n in lm]
     if len(names) < min_points:
@@ -138,14 +143,17 @@ def label_qa(
         return LabelQA(len(names), np.nan, np.nan, None, (), False, None)
     res = np.linalg.norm(project(H_all, court) - img, axis=1)
     off = np.linalg.norm(project(H, court) - img, axis=1) > residual_px
+    w, h = image_size
+    edge = np.minimum.reduce([img[:, 0], img[:, 1], w - 1 - img[:, 0], h - 1 - img[:, 1]])
     return LabelQA(
         n_points=len(names),
         rmse_px=float(np.sqrt(np.mean(res**2))),
         max_px=float(res.max()),
         worst=names[int(res.argmax())],
         outliers=tuple(n for n, o in zip(names, off, strict=True) if o),
-        plausible=plausible_view(H, image_size, spec),
+        plausible=plausible_view(H, image_size, spec, probe_px=tuple(np.median(img, axis=0))),
         H=H,
+        on_border=tuple(n for n, e in zip(names, edge, strict=True) if e < border_px),
     )
 
 

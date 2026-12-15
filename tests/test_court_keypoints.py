@@ -180,3 +180,8 @@ def test_plausible_view_rejects_mirrored_and_off_court_fits():
     assert not plausible_view(H @ mirror_y, img, FIBA)
     far_away = H @ np.array([[1, 0, -60.0], [0, 1, 0], [0, 0, 1]])  # image center 60 m off
     assert not plausible_view(far_away, img, FIBA)
+    # High framing: the image center is beyond the far sideline, a point lower down is not.
+    high = np.array([[1, 0, 0], [0, 1, 0.45 * img[1]], [0, 0, 1]]) @ H  # picture shifted down
+    assert not plausible_view(high, img, FIBA)
+    assert plausible_view(high, img, FIBA, probe_px=(img[0] / 2, 0.8 * img[1]))
+    assert not plausible_view(high @ mirror_x, img, FIBA, probe_px=(img[0] / 2, 0.8 * img[1]))

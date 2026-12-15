@@ -144,16 +144,24 @@ def fit_keypoint_homography(
 
 
 def plausible_view(
-    H: np.ndarray, image_size: tuple[int, int], spec: CourtSpec, margin_m: float = 4.0
+    H: np.ndarray,
+    image_size: tuple[int, int],
+    spec: CourtSpec,
+    margin_m: float = 4.0,
+    probe_px: tuple[float, float] | None = None,
 ) -> bool:
-    """Is a court -> image homography a possible main-camera view? The image center must land
-    on the court (within `margin_m`), the court around it must be in front of the camera, and
-    the orientation must be the main camera's: +x to the right in the image, the far sideline
-    (+y) higher up. A keypoint fit can have a tiny residual and still be mirrored or folded
-    (points assigned to the wrong side); this rejects those."""
+    """Is a court -> image homography a possible main-camera view? The probe pixel (default:
+    the image center) must land on the court (within `margin_m`), the court around it must be
+    in front of the camera, and the orientation must be the main camera's: +x to the right in
+    the image, the far sideline (+y) higher up. A keypoint fit can have a tiny residual and
+    still be mirrored or folded (points assigned to the wrong side); this rejects those.
+
+    Pass `probe_px` when the image center may be off the court: a camera framed high (stands
+    in the upper half, as in the g1 arena) puts the center 9-16 m beyond the far sideline."""
     w, h = image_size
+    probe_px = (w / 2, h / 2) if probe_px is None else probe_px
     try:
-        c = image_to_court(H, np.array([[w / 2, h / 2]]))[0]
+        c = image_to_court(H, np.array([probe_px], float))[0]
     except np.linalg.LinAlgError:
         return False
     if not np.isfinite(c).all():
