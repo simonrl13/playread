@@ -88,6 +88,12 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
 - [ ] Court keypoints: YOLO26-pose on `basketball-court-detection-2` (33 points) + homography per
       frame with RANSAC + temporal smoothing. **FIBA vs NBA lines differ** — map keypoints to the
       FIBA spec for NBB. Metric: reprojection error (meters) on held-out frames.
+      Status 2026-12-15: `court_kp_v1` trained on the public set only (NBA courts): 0.098 m
+      median court error on its test split. The 33 points are mapped to our landmarks
+      (`court/keypoints.py`), FIBA positions for NBB; RANSAC + plausibility check + smoothing
+      per segment. On NBB it fits 90% of g2 frames but 26% of g1 (Unifacisa court looks
+      different) → fine-tune on the round-1 NBB keypoint labels, then measure on held-out NBB
+      frames. `scripts/kp_calibrate.py` re-calibrates a cached run (g2 done, RESULTS notes).
 - [ ] Projection: feet point of each box → court coords → TrackingFrame (`source="cv"`)
 - [ ] Jersey OCR (stretch): only if ID switches make the plays layer unusable.
 

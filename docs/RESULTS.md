@@ -18,6 +18,22 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-15, **g2 full game re-calibrated with `court_kp_v1`** (`scripts/kp_calibrate.py`:
+  same detections and tracker ids as the 12-14 run, homography per frame from the keypoint
+  model, smoothed within camera segments; then `scripts/cv_track.py` unchanged; training
+  game, no ground truth: descriptive). Keypoint homography on 94.1% of 23,845 frames (90.3%
+  fitted, 3.7% interpolated over ≤ 3 frames; 14 min on the RTX 5050) vs 98.8% "mapped" by the
+  camera tracker (whose right half is suspect, see the note above). BoT-SORT + CMC + stitch:
+
+  | calibration | segments (median) | tracks | median track | stable ids / 5 s (median) | ≥ 8 stable | windows | PnRs (strict) |
+  |---|---|---|---|---|---|---|---|
+  | camera tracker (12-14) | 73 (30 s) | 2101 | 7.3 s | 4 | 3.6% | 130 | 2 |
+  | keypoints `court_kp_v1` | 163 (11 s) | 2693 | 5.6 s | 5 | 7.3% | 149 | 0 |
+
+  Frames where the keypoint fit fails for > 0.5 s now cut segments, hence more and shorter
+  segments and tracks; within 5 s windows more ids stay stable. The strict PnR counts (2 vs
+  0) are too small to compare. Whether positions are *more correct* can only be measured with
+  NBB keypoint labels (round-1 CVAT jobs). Output: `data/interim/cv/LntNlvW63Go/full_kp1/`.
 - 2026-12-15, **court keypoint model `court_kp_v1`**: YOLO26m-pose fine-tuned on
   basketball-court-detection-2 v22 (610 train frames, 576 px, batch 8, 220 epochs in the
   1.75 h cap, local RTX 5050; `scripts/train_keypoints.py`). Ultralytics' validation pose
