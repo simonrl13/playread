@@ -17,6 +17,36 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-15, **stitching benchmark on simulated tracks (synthetic, not a CV number)**:
+  SportVU game 0021500492, period 1 (23.5 min of tracking, 10 Hz), cut into 15 s segments;
+  CV-like failures simulated by `tracking/simulate.py` (miss when within 0.8 m of another
+  player with p = 0.3 or 0.6 per frame, 5% random misses, 0.25 m noise, a new id after a miss
+  of ≥ 2 frames, 2% per-frame id swaps between close teammates); **team labels are perfect**
+  in the simulation. Scored with the MOT harness (1 m radius), mean ± sd over seeds 0–2
+  (`scripts/bench_stitch.py`, commit ee6ebf8):
+
+  | occlusion miss p | tracks | IDF1 | MOTA | ID switches / min | pred ids per true id |
+  |---|---|---|---|---|---|
+  | 0.3 | raw | 0.774 ± 0.004 | 0.910 | 37.5 | 1.97 |
+  | 0.3 | stitched | **0.950 ± 0.001** | 0.916 | 11.8 | 1.00 |
+  | 0.6 | raw | 0.695 ± 0.006 | 0.868 | 69.0 | 3.07 |
+  | 0.6 | stitched | **0.918 ± 0.005** | 0.876 | 14.3 | 1.01 |
+
+  Stitching repairs restarts after misses; the remaining switches are mostly the simulated
+  teammate swaps, which position-based stitching can't undo. On real CV tracks team labels
+  are noisy and misses are longer, so expect less. Use: regression / tuning bench for
+  `configs` of the stitcher, not a résumé number.
+- 2026-12-15, **court keypoint layout check** (`scripts/check_keypoint_layout.py`, all 850
+  labelled frames of `basketball-court-detection-2` v22): the export documents no point
+  names; the layout was read from the template positions of invisible points and checked by
+  fitting a homography (NBA court, RANSAC) on the 21 unambiguous points of each frame (838
+  fits) and mapping every other labelled point to the court. Corners, key, free-throw line,
+  center line and 3-pt baseline points land within 0.05 m of their NBA positions; 3-pt joins
+  at x = ±9.97–9.99 m (NBA 10.00), 3-pt tops at ±5.40 (NBA 5.49). Points 6/26 are the basket
+  (in the air; they land 1.3 m from the baseline) and points 12/14/18/20 lie on the sidelines
+  at x = ±5.6, ~0.2 m from the NBA 28-ft hash marks (±5.79): both groups are left out of every
+  fit. The dataset is NBA courts: median per-frame fit residual 0.029 m with NBA dimensions vs
+  0.041 m with FIBA ones.
 - 2026-12-14, **game-clock runs corrected**: runs now must be consistent in game order (period
   never decreases, clock never goes up within a period). Halftime highlight packages with their
   own scorebug were being counted as live play: g1 2331 → **2305 s in 80 runs (96% of 40 min)**,

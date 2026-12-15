@@ -8,7 +8,8 @@ beats a perfect one after.
 ---
 
 ## Phase 0 — Foundation (days 1–2)
-- [x] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests — not run yet, no remote)
+- [x] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests on every push;
+      the CV tests are skipped there because the `cv` extra isn't installed)
 - [x] `court/`: `CourtSpec` (FIBA, NBA) + `draw_court(ax, spec)` with matplotlib
 - [x] `data/schema.py`: TrackingFrame columns + validation function
 - [x] `data/sportvu.py`: load one SportVU game (7z JSON) → TrackingFrame (feet → meters, center origin)
@@ -73,6 +74,10 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       stitching is best (529 tracks / 15 min, median 6.7 s). PnR metric blocked: 0–1 PnRs
       detected on CV output (occlusion at the screen, ball found in 18% of frames) → revisit
       after the round-1 retrain; proxy meanwhile = stable ids per 5 s window.
+      Status 2026-12-15: MOT harness built (`tracking/mot_eval.py`, `scripts/eval_tracking.py`:
+      MOTA, IDF1, ID switches/min, fragmentations from a CVAT MOT 1.1 export vs the cached
+      tracker ids). Waiting for the labelled test-game clip. Stitching benchmarked on
+      simulated tracks from SportVU (`scripts/bench_stitch.py`, synthetic; RESULTS notes).
 - [ ] Ball → **ball holder**: nearest player when the ball is low / near a player, interpolate
       across missed detections, air position = unknown. Metric: ball-holder accuracy (not raw
       ball detection %).
