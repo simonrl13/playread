@@ -164,3 +164,17 @@ def test_court_agreement_m():
     assert court_agreement_m(H, H, feet) == pytest.approx([0, 0], abs=1e-9)
     assert court_agreement_m(H, shifted, feet) == pytest.approx([0.7, 0.7], abs=1e-6)
     assert len(court_agreement_m(H, H, np.empty((0, 2)))) == 0
+
+
+def test_plausible_view_rejects_mirrored_and_off_court_fits():
+    from playread.court.keypoints import plausible_view
+
+    img = (1280, 720)
+    H = camera_H(img=img)
+    assert plausible_view(H, img, FIBA)
+    mirror_x = np.diag([-1.0, 1.0, 1.0])  # left/right swapped
+    assert not plausible_view(H @ mirror_x, img, FIBA)
+    mirror_y = np.diag([1.0, -1.0, 1.0])  # near/far swapped
+    assert not plausible_view(H @ mirror_y, img, FIBA)
+    far_away = H @ np.array([[1, 0, -60.0], [0, 1, 0], [0, 0, 1]])  # image center 60 m off
+    assert not plausible_view(far_away, img, FIBA)

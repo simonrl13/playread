@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from playread.court.homography import court_polylines, project
-from playread.court.keypoints import court_agreement_m, fit_keypoint_homography
+from playread.court.keypoints import court_agreement_m, fit_keypoint_homography, image_to_court
 from playread.court.spec import get_spec
 from playread.cv.detector import UltralyticsKeypoints
 
@@ -68,7 +68,9 @@ def main() -> None:
         if not ok:
             continue
         kp, conf = model.court_keypoints(img)
-        fh = fit_keypoint_homography(kp, spec, conf=conf, min_conf=a.min_conf)
+        fh = fit_keypoint_homography(
+            kp, spec, conf=conf, min_conf=a.min_conf, image_size=(img.shape[1], img.shape[0])
+        )
         H_cam = None if r.H is None else np.asarray(r.H, float).reshape(3, 3)
         feet = feet_of.get(r.frame, np.empty((0, 2)))
         agree = (
@@ -76,9 +78,15 @@ def main() -> None:
             if fh.H is not None and H_cam is not None
             else np.empty(0)
         )
+        mid = np.array([[img.shape[1] / 2, img.shape[0] / 2]])
+        H_view = fh.H if fh.H is not None else H_cam
+        view_x = float(image_to_court(H_view, mid)[0, 0]) if H_view is not None else np.nan
+        cam_x = float(image_to_court(H_cam, mid)[0, 0]) if H_cam is not None else np.nan
         rows.append(
             {
                 "frame": int(r.frame),
+                "view_x": view_x,  # court x of the image center (keypoint H, else camera H)
+                "camera_view_x": cam_x,
                 "camera": r.how,
                 "n_kpts": int((conf >= a.min_conf).sum()),
                 "kp_fit": fh.H is not None,
@@ -113,6 +121,14 @@ def main() -> None:
         "agree_p90_m": float(both["agree_median_m"].quantile(0.9)) if len(both) else None,
         "agree_lt_1m": float((both["agree_median_m"] < 1).mean()) if len(both) else None,
     }
+    for side, g in (("left", df[df["view_x"] < 0]), ("right", df[df["view_x"] >= 0])):
+        gb = g[g["kp_fit"] & (g["camera"] != "lost") & (g["n_feet"] > 0)]
+        s[f"{side}_view"] = {
+            "frames": len(g),
+            "kp_fit_rate": float(g["kp_fit"].mean()) if len(g) else None,
+            "agree_median_m": float(gb["agree_median_m"].median()) if len(gb) else None,
+            "agree_lt_1m": float((gb["agree_median_m"] < 1).mean()) if len(gb) else None,
+        }
     print(json.dumps(s, indent=1))
     (a.out / "summary.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
 

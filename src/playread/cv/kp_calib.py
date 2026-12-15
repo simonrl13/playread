@@ -47,7 +47,7 @@ def keypoint_calibration(
     if not (len(frames) == len(kpts) == len(confs)):
         raise ValueError("one keypoint array per frame")
     raw = [
-        fit_keypoint_homography(k, spec, conf=c, min_conf=min_conf).H
+        fit_keypoint_homography(k, spec, conf=c, min_conf=min_conf, image_size=image_size).H
         for k, c in zip(kpts, confs, strict=True)
     ]
     seg = cut_segments(frames["cut"].to_numpy(float), cut_threshold)

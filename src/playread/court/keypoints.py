@@ -113,13 +113,15 @@ def fit_keypoint_homography(
     min_inliers: int = 4,
     min_area_m2: float = 4.0,
     names: tuple[str | None, ...] = ROBOFLOW_COURT_33,
+    image_size: tuple[int, int] | None = None,
 ) -> FrameHomography:
     """Fit a court -> image homography from one frame's keypoints.
 
     `kpts`: (K, 2) image coords, NaN (or conf < min_conf) = not seen. Points with no court
     position on `spec` are ignored. RANSAC with `ransac_px`; the fit is rejected (H=None) with
     fewer than `min_inliers` inliers or when the inliers span less than `min_area_m2` of
-    court (collinear points, e.g. only the baseline)."""
+    court (collinear points, e.g. only the baseline). With `image_size` (width, height), fits
+    that are not a possible main-camera view (`plausible_view`) are rejected too."""
     kpts = np.asarray(kpts, float).reshape(-1, 2)
     court = keypoint_court_positions(spec, names)
     ok = np.isfinite(kpts).all(1) & np.isfinite(court).all(1)
@@ -135,8 +137,35 @@ def fit_keypoint_homography(
     inl = mask.ravel().astype(bool)
     if inl.sum() < min_inliers or not _well_spread(court_pts[inl], min_area_m2):
         return FrameHomography(None, n, int(inl.sum()), float("nan"))
+    if image_size is not None and not plausible_view(H, image_size, spec):
+        return FrameHomography(None, n, int(inl.sum()), float("nan"))
     err = np.linalg.norm(project(H, court_pts[inl]) - img_pts[inl], axis=1)
     return FrameHomography(H, n, int(inl.sum()), float(np.sqrt(np.mean(err**2))))
+
+
+def plausible_view(
+    H: np.ndarray, image_size: tuple[int, int], spec: CourtSpec, margin_m: float = 4.0
+) -> bool:
+    """Is a court -> image homography a possible main-camera view? The image center must land
+    on the court (within `margin_m`), the court around it must be in front of the camera, and
+    the orientation must be the main camera's: +x to the right in the image, the far sideline
+    (+y) higher up. A keypoint fit can have a tiny residual and still be mirrored or folded
+    (points assigned to the wrong side); this rejects those."""
+    w, h = image_size
+    try:
+        c = image_to_court(H, np.array([[w / 2, h / 2]]))[0]
+    except np.linalg.LinAlgError:
+        return False
+    if not np.isfinite(c).all():
+        return False
+    if abs(c[0]) > spec.half_length + margin_m or abs(c[1]) > spec.half_width + margin_m:
+        return False
+    probe = c + np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+    hom = np.c_[probe, np.ones(3)] @ np.asarray(H, float).T
+    if not (hom[:, 2] * hom[0, 2] > 0).all():  # all on the same side of the horizon
+        return False
+    img = hom[:, :2] / hom[:, 2:3]
+    return bool(img[1, 0] > img[0, 0] and img[2, 1] < img[0, 1])
 
 
 def image_to_court(H: np.ndarray, img_pts: np.ndarray) -> np.ndarray:
