@@ -18,6 +18,30 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-15, **pre-label experiment on kp-g1 (court keypoints, g1 Unifacisa)**. Reference:
+  Simon's hand labels of the first 10 frames of task `kp-g1` (8 val, 2 train), 127 points,
+  the 3-point joins left out (see below). Metric: pixel distance at 1280x720 between an
+  auto-label and the hand label, over the points Simon labelled; a point a method does not
+  predict counts as a miss in "within". `scripts/kp_autolabel.py`, settings in
+  `configs/kp_labelling.yaml` (`autolabel`). Neither method reads the labels; the snap
+  settings were tuned only on unlabelled frames (rows 15–148) and frozen before scoring.
+
+  | method | points predicted | median error | within 8 px | within 15 px |
+  |---|---|---|---|---|
+  | camera-tracking homography (`full_r1` cache) | 92% | 21.6 px | 9% | 34% |
+  | same, snapped to the floor-paint edges (`cv/line_snap.py`) | 92% | 10.6 px | 35% | 60% |
+  | Claude vision (Opus 5.5) | not run: no API credentials on this machine | | | |
+
+  Noise floor: each hand label against a homography of the frame's other hand labels is
+  8.1 px median, 49% within 8 px (blurry 720p stream; free-throw corners are inferred inside
+  the blue paint). So 8 px is about the label noise itself. Snap per frame: median 5–17 px on
+  the 9 frames it marks trusted, 37 px on the one it marks untrusted (paint-edge support
+  0.33 < 0.5). Worst points: near corners and near 3-pt bases (24–34 px median, bottom right,
+  partly under crowd and scoreboard); best: center circle (4–8 px).
+  Label QA findings on the same 10 frames: the 3-pt joins sat 0.6–1.5 m past the geometric
+  join in 9/10 frames (now ignored, not labelled); 3 points on the image border (clamped);
+  the "swapped view" check falsely flagged 4 correct frames because the high g1 framing puts
+  the image center 9–16 m beyond the far sideline (now probes at the labelled points).
 - 2026-12-15, **g2 full game re-calibrated with `court_kp_v1`** (`scripts/kp_calibrate.py`:
   same detections and tracker ids as the 12-14 run, homography per frame from the keypoint
   model, smoothed within camera segments; then `scripts/cv_track.py` unchanged; training

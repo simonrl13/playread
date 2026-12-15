@@ -59,6 +59,15 @@ Keep this file updated whenever a dependency, data source, secret or external se
   `permissions: contents: read`, no secrets.
 - Licenses: see [Licenses](#licenses) below.
 
+## Anthropic API (pre-label experiment)
+- `scripts/kp_autolabel.py claude` sends kp-g1 frames (broadcast stills, no personal data
+  beyond what the broadcast shows) to the Anthropic Messages API. It runs only when called by
+  hand with a spend cap (`--max-usd`); usage and cost per call are logged next to the output.
+- Credentials: `ant auth login` (stored by the Anthropic CLI under the user profile) or
+  `ANTHROPIC_API_KEY` in the environment / `.env`; never committed, never printed.
+- The `anthropic` SDK is not a project dependency: the command runs it with
+  `uv run --with anthropic` (MIT-licensed, official SDK).
+
 ## Local labelling server
 - `scripts/label.py` runs a stdlib HTTP server for hand-labelling. It binds to `127.0.0.1`
   only, rejects requests whose `Host` is not the local address (DNS-rebinding guard), and

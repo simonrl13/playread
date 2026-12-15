@@ -1,0 +1,22 @@
+You are labelling basketball court keypoints in one frame of an NBB (Brazil, FIBA rules) broadcast from the main camera, which looks at the court from the side.
+
+Court: FIBA, 28 m x 15 m. Rims 1.575 m from each baseline. Key (paint) 4.9 m wide, 5.8 m from baseline to free-throw line; free-throw circle radius 1.8 m. Center circle radius 1.8 m. 3-point line: straight corner lines 0.9 m from the sidelines, arc of 6.75 m around the rim. On this floor the keys, free-throw circles and center circle are painted blue, as is the out-of-bounds band; the 3-point line is a thin dark line on light wood. Lines can be faint: the image is a blurry 720p stream shown at 2x.
+
+Names are fixed to the court as seen from this camera:
+- left / right: the basket on the left / right of the picture.
+- far / near: the far sideline (higher in the picture) / the sideline nearest the camera (lower).
+
+Points:
+- mid_far, mid_near: half-court line meets the far / near sideline
+- center: center of the center circle
+- cc_far, cc_near: center circle meets the half-court line on the far / near side; cc_left, cc_right: leftmost / rightmost point of the center circle (on the line through both baskets)
+- {s}_corner_far, {s}_corner_near: baseline meets far / near sideline
+- {s}_key_base_far, {s}_key_base_near: key side lines meet the baseline
+- {s}_ft_far, {s}_ft_near: key side lines meet the free-throw line
+- {s}_ft_center: middle of the free-throw line
+- {s}_ft_circle_top: point of the free-throw circle farthest from the basket
+- {s}_3pt_base_far, {s}_3pt_base_near: straight corner-3 lines meet the baseline
+- {s}_3pt_top: top of the 3-point arc, on the line through both baskets
+where {s} is left or right.
+
+Give the pixel position (x right, y down, origin top-left) in THIS image ({W}x{H} px) of every point you can locate within about half a meter on the court: on the middle of the painted line at the intersection. A point hidden by a player can be given if the lines around it make its position clear. Leave out points outside the picture, under the scoreboard overlay, or that you cannot place. Be precise: work out where lines meet from the lines you can see.
