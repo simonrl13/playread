@@ -168,6 +168,44 @@ def to_cvat_shapes(
     return shapes
 
 
+def label_name_map(labels: list[dict]) -> dict[int, str]:
+    """Label id -> name for a CVAT project's labels, skeleton sublabels (the points) included:
+    the labels endpoint nests those under their skeleton's `sublabels`."""
+    out = {}
+    for lab in labels:
+        out[lab["id"]] = lab["name"]
+        for sub in lab.get("sublabels") or []:
+            out[sub["id"]] = sub["name"]
+    return out
+
+
+def skeletons_from_shapes(
+    shapes: list[dict], frame_names: list[str], label_names: dict[int, str]
+) -> tuple[dict[str, dict[str, tuple[float, float, int]]], dict[str, int]]:
+    """CVAT `court` skeleton shapes -> {image name: {point name: (u, v, vis)}}, vis 2 =
+    visible, 1 = occluded, 0 = outside (not placed). Also returns the number of skeletons
+    per image: a frame should have exactly one, and only the first is kept.
+    `label_names` maps label ids, sublabels included, to names."""
+    out: dict[str, dict[str, tuple[float, float, int]]] = {}
+    count: dict[str, int] = {}
+    for s in sorted(shapes, key=lambda s: (s["frame"], s.get("id", 0))):
+        if s["type"] != "skeleton" or label_names.get(s["label_id"]) != SKELETON:
+            continue
+        if s.get("outside"):
+            continue
+        name = frame_names[s["frame"]]
+        count[name] = count.get(name, 0) + 1
+        if name in out:
+            continue
+        pts = {}
+        for e in s.get("elements", []):
+            u, v = e["points"][:2]
+            vis = 0 if e.get("outside") else (1 if e.get("occluded") else 2)
+            pts[label_names[e["label_id"]]] = (float(u), float(v), vis)
+        out[name] = pts
+    return out, count
+
+
 def boxes_to_yolo(
     shapes: list[dict],
     frame_names: list[str],

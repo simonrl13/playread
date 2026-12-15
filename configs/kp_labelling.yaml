@@ -1,0 +1,17 @@
+# Court-keypoint labelling round on one game (scripts/kp_label_task.py, scripts/kp_label_export.py).
+sampling:
+  n: 150                 # frames in the task
+  min_gap_s: 8.0         # chosen frames at least this far apart (different moments of play)
+  exclude_gap_s: 5.0     # and this far from frames already in another keypoint task of the game
+  cut_threshold: 0.5     # cut score above which a frame starts a new camera shot
+  cut_margin_s: 1.0      # skip frames this close to a cut (transition blur)
+cvat:
+  project: playread-nbb
+  segment_size: 50       # frames per CVAT job (3 jobs for 150 frames)
+split:                   # set at export from video time: train and val frames are minutes apart
+  block_s: 240.0
+  val_every: 5           # every 5th 4-minute block -> val (about 20% of frames)
+export:
+  stretch: 576           # images resized to 576x576 like the public set and inference
+  min_points: 4          # fewer labelled points: frame not exported
+  residual_px: 8.0       # a point this far off the frame's homography is flagged for review
