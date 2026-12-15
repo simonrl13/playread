@@ -8,7 +8,8 @@ beats a perfect one after.
 ---
 
 ## Phase 0 — Foundation (days 1–2)
-- [x] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests — not run yet, no remote)
+- [x] `uv` project, ruff, pytest, pre-commit; CI (GitHub Actions: lint + tests on every push;
+      the CV tests are skipped there because the `cv` extra isn't installed)
 - [x] `court/`: `CourtSpec` (FIBA, NBA) + `draw_court(ax, spec)` with matplotlib
 - [x] `data/schema.py`: TrackingFrame columns + validation function
 - [x] `data/sportvu.py`: load one SportVU game (7z JSON) → TrackingFrame (feet → meters, center origin)
@@ -73,6 +74,10 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       stitching is best (529 tracks / 15 min, median 6.7 s). PnR metric blocked: 0–1 PnRs
       detected on CV output (occlusion at the screen, ball found in 18% of frames) → revisit
       after the round-1 retrain; proxy meanwhile = stable ids per 5 s window.
+      Status 2026-12-15: MOT harness built (`tracking/mot_eval.py`, `scripts/eval_tracking.py`:
+      MOTA, IDF1, ID switches/min, fragmentations from a CVAT MOT 1.1 export vs the cached
+      tracker ids). Waiting for the labelled test-game clip. Stitching benchmarked on
+      simulated tracks from SportVU (`scripts/bench_stitch.py`, synthetic; RESULTS notes).
 - [ ] Ball → **ball holder**: nearest player when the ball is low / near a player, interpolate
       across missed detections, air position = unknown. Metric: ball-holder accuracy (not raw
       ball detection %).
@@ -83,6 +88,12 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
 - [ ] Court keypoints: YOLO26-pose on `basketball-court-detection-2` (33 points) + homography per
       frame with RANSAC + temporal smoothing. **FIBA vs NBA lines differ** — map keypoints to the
       FIBA spec for NBB. Metric: reprojection error (meters) on held-out frames.
+      Status 2026-12-15: `court_kp_v1` trained on the public set only (NBA courts): 0.098 m
+      median court error on its test split. The 33 points are mapped to our landmarks
+      (`court/keypoints.py`), FIBA positions for NBB; RANSAC + plausibility check + smoothing
+      per segment. On NBB it fits 90% of g2 frames but 26% of g1 (Unifacisa court looks
+      different) → fine-tune on the round-1 NBB keypoint labels, then measure on held-out NBB
+      frames. `scripts/kp_calibrate.py` re-calibrates a cached run (g2 done, RESULTS notes).
 - [ ] Projection: feet point of each box → court coords → TrackingFrame (`source="cv"`)
 - [ ] Jersey OCR (stretch): only if ID switches make the plays layer unusable.
 

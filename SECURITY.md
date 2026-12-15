@@ -31,8 +31,10 @@ Keep this file updated whenever a dependency, data source, secret or external se
   `data/interim/cv/` (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides
   otherwise for cloud tools.
   Four full broadcasts (2 train, 2 test games) are stored under `data/raw/video/`.
-- **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` come from the official ultralytics
-  GitHub release (`github.com/ultralytics/assets`); weights we train go to `models/runs/`.
+- **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` and the pose base
+  `models/yolo26m-pose.pt` (added 2026-12-15, release v8.4.0, for the court-keypoint model)
+  come from the official ultralytics GitHub release (`github.com/ultralytics/assets`), AGPL-3.0
+  like ultralytics itself; weights we train go to `models/runs/`.
   `models/` is gitignored.
 - **Third-party datasets (Roboflow Universe):** check label quality and license before training.
   `scripts/fetch_roboflow.py` uses `ROBOFLOW_API_KEY` from `.env` **only to download public

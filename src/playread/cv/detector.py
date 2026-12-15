@@ -74,12 +74,17 @@ class UltralyticsDetector:
 
 @dataclass
 class UltralyticsKeypoints:
-    """YOLO-pose weights trained on court keypoints (e.g. basketball-court-detection-2)."""
+    """YOLO-pose weights trained on court keypoints (e.g. basketball-court-detection-2).
+
+    `stretch`: resize the frame to a `stretch` x `stretch` square before predicting and scale
+    the keypoints back. basketball-court-detection-2 is 576x576 (16:9 frames stretched), so a
+    model trained on it should see frames stretched the same way."""
 
     weights: str | Path
     conf: float = 0.3
     imgsz: int = 1280
     device: str | None = None
+    stretch: int | None = None
 
     def __post_init__(self):
         from ultralytics import YOLO  # noqa: PLC0415
@@ -87,10 +92,33 @@ class UltralyticsKeypoints:
         self._model = YOLO(str(self.weights))
 
     def detect_keypoints(self, frame: np.ndarray) -> sv.KeyPoints:
+        h, w = frame.shape[:2]
+        img = frame
+        if self.stretch:
+            import cv2  # noqa: PLC0415
+
+            img = cv2.resize(frame, (self.stretch, self.stretch), interpolation=cv2.INTER_AREA)
         res = self._model.predict(
-            frame, imgsz=self.imgsz, conf=self.conf, device=self.device, verbose=False
+            img, imgsz=self.imgsz, conf=self.conf, device=self.device, verbose=False
         )[0]
-        return sv.KeyPoints.from_ultralytics(res)
+        kp = sv.KeyPoints.from_ultralytics(res)
+        if self.stretch and len(kp):
+            kp.xy = kp.xy * np.array([w / self.stretch, h / self.stretch], dtype=kp.xy.dtype)
+        return kp
+
+    def court_keypoints(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(K, 2) keypoints and (K,) confidences of the most confident court instance; all
+        NaN / zero when no court is found."""
+        kp = self.detect_keypoints(frame)
+        k = int(self._model.model.kpt_shape[0]) if hasattr(self._model.model, "kpt_shape") else 0
+        if len(kp) == 0:
+            return np.full((k, 2), np.nan), np.zeros(k)
+        conf = kp.keypoint_confidence
+        if conf is None:
+            conf = np.ones(kp.xy.shape[:2])
+        score = kp.detection_confidence
+        best = int(np.argmax(score if score is not None else conf.mean(axis=1)))
+        return kp.xy[best].astype(float), conf[best].astype(float)
 
 
 # Our detection classes, in the order used for every dataset we write (YOLO class ids).
