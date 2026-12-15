@@ -7,6 +7,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from playread.cv.detector import DET_CLASSES
@@ -87,3 +88,50 @@ def merge_yolo(base: Path, extras: list[Path], out: Path, repeat: int = 1) -> Pa
     y["path"] = str(out.resolve())
     (out / "data.yaml").write_text(yaml.safe_dump(y, sort_keys=False))
     return out / "data.yaml"
+
+
+def pose_dataset_yaml(src: Path, dst_yaml: Path) -> Path:
+    """Write a data.yaml for a YOLO pose export (e.g. Roboflow court keypoints) with an
+    absolute `path`, keeping its kpt_shape, flip_idx and names. Images are not copied.
+
+    Roboflow exports use paths like `../train/images`, which ultralytics resolves relative
+    to its own settings dir, not to the yaml; an absolute root avoids that."""
+    src, dst_yaml = Path(src), Path(dst_yaml)
+    y = yaml.safe_load((src / "data.yaml").read_text(encoding="utf-8"))
+    out = {
+        "path": str(src.resolve()),
+        "train": "train/images",
+        "val": "valid/images",
+        "test": "test/images",
+        "kpt_shape": y["kpt_shape"],
+        "flip_idx": y["flip_idx"],
+        "names": dict(enumerate(y["names"])),
+    }
+    dst_yaml.parent.mkdir(parents=True, exist_ok=True)
+    dst_yaml.write_text(yaml.safe_dump(out, sort_keys=False), encoding="utf-8")
+    return dst_yaml
+
+
+def read_yolo_pose_labels(path: Path, img_w: int, img_h: int) -> list[dict]:
+    """Objects of one YOLO pose label file: {"cls", "xyxy", "kpts" (K, 2) pixels, NaN where
+    the point is not labelled (visibility 0), "vis" (K,)}."""
+    out = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        p = line.split()
+        if len(p) < 8:
+            continue
+        cls, cx, cy, w, h = int(p[0]), *map(float, p[1:5])
+        k = np.array(list(map(float, p[5:])), float)
+        dim = 3 if len(k) % 3 == 0 else 2
+        k = k.reshape(-1, dim)
+        vis = k[:, 2] if dim == 3 else np.ones(len(k))
+        xy = k[:, :2] * [img_w, img_h]
+        xy[vis <= 0] = np.nan
+        box = [
+            (cx - w / 2) * img_w,
+            (cy - h / 2) * img_h,
+            (cx + w / 2) * img_w,
+            (cy + h / 2) * img_h,
+        ]
+        out.append({"cls": cls, "xyxy": box, "kpts": xy, "vis": vis})
+    return out
