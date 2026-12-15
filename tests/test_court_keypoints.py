@@ -153,3 +153,14 @@ def test_read_yolo_pose_labels(tmp_path):
     assert obj["kpts"][0] == pytest.approx([288.0, 144.0])
     assert np.isnan(obj["kpts"][1:]).all()
     assert obj["xyxy"] == pytest.approx([0, 0, 576, 576])
+
+
+def test_court_agreement_m():
+    from playread.court.keypoints import court_agreement_m
+
+    H = camera_H()
+    feet = project(H, np.array([[-5.0, 1.0], [2.0, -3.0]]))
+    shifted = H @ np.array([[1, 0, 0.0], [0, 1, 0.7], [0, 0, 1]])  # court moved 0.7 m along y
+    assert court_agreement_m(H, H, feet) == pytest.approx([0, 0], abs=1e-9)
+    assert court_agreement_m(H, shifted, feet) == pytest.approx([0.7, 0.7], abs=1e-6)
+    assert len(court_agreement_m(H, H, np.empty((0, 2)))) == 0

@@ -230,3 +230,12 @@ def _running_median(a: np.ndarray, window: int) -> np.ndarray:
         blk = blk[np.isfinite(blk).all(1)]
         out[j] = np.median(blk, axis=0)
     return out
+
+
+def court_agreement_m(H_a: np.ndarray, H_b: np.ndarray, img_pts: np.ndarray) -> np.ndarray:
+    """Distance in meters between where two court -> image homographies put the same image
+    points on the court (e.g. players' feet). Neither is assumed correct."""
+    img_pts = np.asarray(img_pts, float).reshape(-1, 2)
+    if len(img_pts) == 0:
+        return np.empty(0)
+    return np.linalg.norm(image_to_court(H_a, img_pts) - image_to_court(H_b, img_pts), axis=1)
