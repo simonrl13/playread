@@ -34,7 +34,21 @@ spent confirming per game. Later, a club's Synergy PnR clips (timestamps) can re
 as the source of candidates.
 
 ## Results
-Every metric lives in [docs/RESULTS.md](docs/RESULTS.md).
+Every metric lives in [docs/RESULTS.md](docs/RESULTS.md), with its date, data and commit. What is
+measured so far (2026-12-15):
+
+| Component | Result | Measured on |
+|---|---|---|
+| Court keypoints → homography | median court error **0.098 m** per frame (p90 0.148 m), homography found in 99% of frames; label noise floor 0.048 m | public NBA test split (116 frames), not NBB yet |
+| PBP → tracking shot alignment | median abs. error 1.3 ft, 86.9% within 3 ft | 160 shots, 1 SportVU game |
+| Player / ball detector (`det_r1`) | mAP50 player 0.95, referee 0.81, rim 1.00, ball 0.61 (only 5 ball boxes) | 20 NBB validation frames (one arena unseen in training); biased towards the baseline, see RESULTS |
+| Game clock OCR (scorebug) | clock-running time found: 96% / 99% of 40 min (after the 12-14 correction); reads within 0.5 s of a 1 s/s countdown (p95) | 2 NBB broadcasts; self-consistency, not hand labels |
+
+Not measured yet (waiting for hand labels): coverage classifier accuracy, screen / PnR
+precision and recall, NBB court homography error, tracking ID switches (the evaluation
+harness is ready: `scripts/eval_tracking.py`), team clustering. Descriptive notes on
+NBB video, like the keypoint model fitting 90% of frames in one arena and 26% in the other,
+are in RESULTS.md and are not accuracy numbers.
 
 ## Setup
 ```bash

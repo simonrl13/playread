@@ -13,10 +13,36 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Detector `det_r1` — **validation, not test** | mAP50 player / referee / rim / ball (P / R) | 0.95 (0.96 / 0.85) / 0.81 (0.68 / 0.90) / 1.00 / 0.61 (n = 5); untrained-on-NBB baseline `det_public_v1`: 0.95 / 0.85 / 1.00 / 0.65 | g2 validation task: 20 frames, Mogi arena (unseen in training), 271 boxes; biased towards the baseline (see note) | 2026-12-14 | e813532 |
 | Tracker | ID switches / min | – | labeled NBB clip | | |
 | Team clustering | % correct | – | labeled crops | | |
+| Court keypoints `court_kp_v1` → homography — **public NBA test split, not NBB** | court error of the labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.098 m** / 0.114 / 0.148 m; 98.3% of frames < 0.5 m; fit 99.1% (115/116); label floor (homography from the labels themselves) 0.048 m; PCK@5 px 0.80 at 576 px | basketball-court-detection-2 v22 `test` (116 frames, NBA courts), never used for any choice | 2026-12-15 | c873fc9 |
 | Court homography | reprojection error (m) | – | held-out NBB frames | | |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-15, **court keypoint model `court_kp_v1`**: YOLO26m-pose fine-tuned on
+  basketball-court-detection-2 v22 (610 train frames, 576 px, batch 8, 220 epochs in the
+  1.75 h cap, local RTX 5050; `scripts/train_keypoints.py`). Ultralytics' validation pose
+  mAP50-95 0.95. Public test numbers in the table above (validation split: 0.102 m median,
+  fit 99.2%). Video frames are stretched to 576x576 before inference, like the dataset.
+- 2026-12-15, **`court_kp_v1` on NBB video (training games, no ground truth: descriptive)**,
+  200 random processed frames per game, FIBA court, fits that aren't a possible main-camera
+  view rejected (`scripts/keypoints_on_video.py`). "Agreement" = median distance between the
+  court positions the keypoint homography and the camera tracker give the same detected
+  players' feet; neither is ground truth.
+
+  | game (arena) | keypoint fit rate | left-basket views: fit / agreement median | right-basket views: fit / agreement median |
+  |---|---|---|---|
+  | g1 (Unifacisa) | 26% | 36% / 1.05 m | 20% / 0.97 m |
+  | g2 (Mogi) | 90% | 89% / 1.27 m | 92% / **6.38 m** (1% of frames < 1 m) |
+
+  On g2's right-basket views the two disagree by ~6.4 m, almost constantly. The overlays
+  (`data/interim/eval/kp_v1_LntNlvW63Go/`) show the keypoint lines on the painted lines and
+  the camera tracker's arc and key in the wrong place, which is consistent with the known
+  issue: g2 has only left-side keyframes and the right half is reached by chaining. This is
+  an eye check, not a measurement. On g1 the model mostly finds no keypoints: light wood,
+  faint lines and a blue-painted key differ from the public NBA frames; the camera tracker
+  is also visibly wrong on some g1 right-side views (overlay 30846). Before the plausibility
+  filter, one g2 fit had 8 points and a 1 px residual but was folded (image center 112 m
+  off the court); the filter rejected 8 g1 and 3 g2 fits out of 200 each.
 - 2026-12-15, **stitching benchmark on simulated tracks (synthetic, not a CV number)**:
   SportVU game 0021500492, period 1 (23.5 min of tracking, 10 Hz), cut into 15 s segments;
   CV-like failures simulated by `tracking/simulate.py` (miss when within 0.8 m of another
