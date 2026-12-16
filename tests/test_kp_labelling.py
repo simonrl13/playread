@@ -137,6 +137,23 @@ def test_label_qa_clean_moved_and_mirrored_labels():
     assert label_qa(few, FIBA, SIZE).H is None
 
 
+def test_label_qa_high_camera_and_border_points():
+    # Camera framed high, as in the g1 arena: the court fills the lower half of the picture and
+    # the image center lands well beyond the far sideline. Correct labels must still pass.
+    court = np.float32([[-14, 7.5], [14, 7.5], [14, -7.5], [-14, -7.5]])
+    img = np.float32([[300, 420], [980, 420], [1700, 760], [-420, 760]])
+    H = cv2.getPerspectiveTransform(court, img)
+    pts = labelled(H)
+    q = label_qa(pts, FIBA, SIZE)
+    assert q.ok and q.plausible and q.on_border == ()
+
+    clamped = dict(pts)
+    u, v, _ = clamped["left_ft_far"]
+    clamped["left_ft_far"] = (0.0, v, 2)  # dragged past the left edge, CVAT kept it on x = 0
+    q = label_qa(clamped, FIBA, SIZE)
+    assert q.on_border == ("left_ft_far",) and not q.ok
+
+
 def test_court_bbox_and_yolo_line():
     H = broadcast_H()
     x0, y0, x1, y1 = court_bbox(H, FIBA, SIZE)

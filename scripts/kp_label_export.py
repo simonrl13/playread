@@ -80,9 +80,11 @@ def main() -> None:
         pts = skel.get(name)
         if pts is None:
             continue
+        fiba[name] = {"points": pts}  # as labelled, ignored points included
+        pts = {k: v for k, v in pts.items() if k not in set(ex.get("ignore", []))}
         img = cv2.imread(str(a.images / name))
         h, w = img.shape[:2]
-        q = label_qa(pts, FIBA, (w, h), ex["residual_px"], ex["min_points"])
+        q = label_qa(pts, FIBA, (w, h), ex["residual_px"], ex["min_points"], ex["border_px"])
         t_s = float(re.search(r"_t(\d+)_", name).group(1))
         split = split_of(t_s, sp["block_s"], sp["val_every"])
         status = "too_few_points" if q.n_points < ex["min_points"] else ("ok" if q.ok else "check")
@@ -97,10 +99,11 @@ def main() -> None:
                 "worst": q.worst,
                 "off_fit": " ".join(q.outliers),
                 "plausible_view": q.plausible,
+                "on_border": " ".join(q.on_border),
                 "skeletons": count[name],
             }
         )
-        fiba[name] = {"split": split, "t": t_s, "size": [w, h], "points": pts}
+        fiba[name] = {"split": split, "t": t_s, "size": [w, h]} | fiba[name]
         if status == "too_few_points":
             continue
         kp = to_model_layout(pts)
@@ -136,6 +139,8 @@ def main() -> None:
                 why.append(f"off the fit: {r.off_fit}")
             if r.status == "check" and not r.plausible_view:
                 why.append("not a main-camera view: left/right or far/near swapped?")
+            if r.on_border:
+                why.append(f"on the image border: {r.on_border}")
             if r.status == "too_few_points":
                 why.append(f"{r.n_points} points (< {ex['min_points']}), not exported")
             if r.skeletons > 1:

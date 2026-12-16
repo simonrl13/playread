@@ -135,5 +135,10 @@ class CvatClient:
         body = {"version": 0, "tags": [], "shapes": shapes, "tracks": []}
         self._req("PUT", f"tasks/{task_id}/annotations", json=body)
 
+    def update_shapes(self, task_id: int, shapes: list[dict]) -> None:
+        """Change existing shapes in place (matched by id; skeletons with their elements)."""
+        body = {"version": 0, "tags": [], "shapes": shapes, "tracks": []}
+        self._req("PATCH", f"tasks/{task_id}/annotations", params={"action": "update"}, json=body)
+
     def get_annotations(self, task_id: int) -> dict:
         return self._req("GET", f"tasks/{task_id}/annotations").json()

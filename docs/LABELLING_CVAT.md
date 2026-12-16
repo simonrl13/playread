@@ -158,14 +158,33 @@ no replays, other-game inserts or close-ups. Three jobs of 50 frames.
    template dropped them would become wrong labels.
 4. Hidden by a player, but the lines make the position clear: place it and tick *occluded*.
 5. One skeleton per frame. If a frame shows no usable court, draw nothing: it is skipped.
+6. **Skip the four 3-point joins** (`*_3pt_join_far`, `*_3pt_join_near`): leave them
+   *outside*. The arc meets the corner line almost tangentially, so the join can't be seen; on
+   the first 10 frames they landed 0.6–1.5 m past it, on the visible curve. The export ignores
+   them anyway (`export.ignore` in `configs/kp_labelling.yaml`).
+7. **A point outside the picture is *outside*, never dragged to the edge.** CVAT keeps a
+   point dragged past the edge on the border, where it looks like a real label.
+8. **Free-throw corners on this floor:** the key and the free-throw circle are one blue shape,
+   and the white free-throw line is barely visible. `*_ft_far` / `*_ft_near` are the corners
+   where the blue key's side edge turns inward, about 0.65 m (key 4.9 m wide, circle 3.6 m)
+   before the circle starts. If you can't see that corner, set the point *outside*.
 
 At least 4 points that are not all on one line are needed for a frame to count. Six to ten
 well-spread points are better (both key corners, the free-throw line, a baseline corner,
 the half-court points).
 
-**Time per frame (to be measured):** not measured yet; expect more than the 1.5–2 min of
-pre-labelled frames. Simon times his first 10 frames and reports the minutes per frame; Claude
-then replaces this paragraph with the measured figure and the estimate for all 150 frames.
+**Time per frame (measured 2026-12-15):** about **2.3 min per frame** from scratch (Simon,
+21 min for 9 timed frames of job 7, pauses included). All 150 frames would take about
+**5.8 h**; job 7 (50 frames) about 2 h.
+
+**Plan from 2026-12-15: only the test frames are labelled by hand.** Train frames get the
+camera homography snapped to the floor paint (`scripts/kp_autolabel.py`), with no hand
+correction. The 13 test (val) frames that weren't labelled yet are in their own task,
+**`kp-g1-test`** (task 10, one job, no pre-labels; `scripts/kp_test_task.py`): about 30 min
+at 2.3 min per frame. They are kp-g1 job 7 frames 37–38, job 8 frames 16–17, and job 9
+frames 3–10 and 34; label them in `kp-g1-test`, not in kp-g1. With job 7's frames 0–7
+that makes 21 test frames. Export the new task like kp-g1, with its own output folder
+(`--out data/interim/datasets/nbb_kp_g1_test`).
 
 When a job is done: Menu → *Change job state* → **completed**.
 
@@ -178,10 +197,13 @@ It writes a YOLO pose dataset in the model's 33-point layout. The center-circle 
 free-throw-circle points have no slot in the model, so they are dropped there but kept in
 `points_fiba.json`. It also writes `qa.csv`, which fits one homography per frame to your points
 and lists frames to look at again:
-- **off the fit:** a point more than 8 px from where the other points put it (a dragged or
-  mislabelled point);
+- **off the fit:** a point more than 15 px from where the other points put it (a dragged or
+  mislabelled point). Good labels on this 720p stream sit 5–7 px RMSE from one fit, so a
+  tighter threshold flags almost every frame. The 3-point arc top is often flagged: it is
+  hard to place sideways along the arc; check it, but a few pixels sideways are fine;
 - **not a main-camera view:** the points only fit with left/right or far/near swapped (for
-  example `left_*` names used on the right basket).
+  example `left_*` names used on the right basket);
+- **on the image border:** a point within 3 px of the edge (see rule 7).
 
 Fix those frames in CVAT and export again; the train/val split (every 5th 4-minute block of
 video is val) does not change between exports.
