@@ -24,7 +24,9 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
   valid split). Scored with `scripts/eval_keypoints.py --spec FIBA` on the **8** hand-labelled
   kp-g1 test frames done so far (final number on all 21 once `kp-g1-test` is labelled):
   homography fit 8/8 (v1: 1/8), point recall 0.80 (v1: 0.10), court error median 0.31 m
-  (v1: 1.00 m on its one fit), 8/8 frames < 0.5 m, PCK@10 px 0.62 (v1: 0.06). Label floor
+  (v1: 1.00 m on its one fit), 8/8 frames < 0.5 m, PCK@10 px 0.62 (v1: 0.06). These pixels
+  are on the 576x576 stretched image (10 px = 22 px across, 12.5 px down at 1280x720), so
+  they don't compare with the 1280x720 pixels of the pre-label experiment below. Label floor
   (homography from the hand labels) 0.13 m. The ablation runs (snapped vs hand labels on the
   same 9 frames) used these 8 frames for training, so they are scored only on the 13 new
   test frames, not here.

@@ -27,7 +27,7 @@ from playread.cv.keypoint_eval import evaluate_frame, summarize
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", required=True)
-    ap.add_argument("--src", type=Path, required=True)
+    ap.add_argument("--src", type=Path, nargs="+", required=True, help="datasets, pooled")
     ap.add_argument("--split", default="test", choices=["train", "valid", "test"])
     ap.add_argument("--spec", default="NBA")
     ap.add_argument("--imgsz", type=int, default=576)
@@ -37,8 +37,8 @@ def main() -> None:
     spec = get_spec(a.spec)
     model = UltralyticsKeypoints(a.weights, conf=0.25, imgsz=a.imgsz)
     results = []
-    for img_path in sorted((a.src / a.split / "images").iterdir()):
-        lab = a.src / a.split / "labels" / (img_path.stem + ".txt")
+    for img_path in [p for src in a.src for p in sorted((src / a.split / "images").iterdir())]:
+        lab = img_path.parents[1] / "labels" / (img_path.stem + ".txt")
         if not lab.exists():
             continue
         img = cv2.imread(str(img_path))
