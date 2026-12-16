@@ -18,6 +18,16 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-15, **PROVISIONAL: `court_kp_v1` fine-tuned on snapped g1 labels**
+  (`court_kp_g1_snap`: public train + 112 trusted snapped kp-g1 train frames x2, from
+  `court_kp_v1`, batch 8, 576 px, 30 min cap = 32 epochs, best.pt chosen on the public
+  valid split). Scored with `scripts/eval_keypoints.py --spec FIBA` on the **8** hand-labelled
+  kp-g1 test frames done so far (final number on all 21 once `kp-g1-test` is labelled):
+  homography fit 8/8 (v1: 1/8), point recall 0.80 (v1: 0.10), court error median 0.31 m
+  (v1: 1.00 m on its one fit), 8/8 frames < 0.5 m, PCK@10 px 0.62 (v1: 0.06). Label floor
+  (homography from the hand labels) 0.13 m. The ablation runs (snapped vs hand labels on the
+  same 9 frames) used these 8 frames for training, so they are scored only on the 13 new
+  test frames, not here.
 - 2026-12-15, **pre-label experiment on kp-g1 (court keypoints, g1 Unifacisa)**. Reference:
   Simon's hand labels of the first 10 frames of task `kp-g1` (8 val, 2 train), 122 points,
   the 3-point joins left out (see below) and the 5 points flagged by the label check set to
