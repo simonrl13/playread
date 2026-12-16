@@ -175,8 +175,16 @@ the half-court points).
 
 **Time per frame (measured 2026-12-15):** about **2.3 min per frame** from scratch (Simon,
 21 min for 9 timed frames of job 7, pauses included). All 150 frames would take about
-**5.8 h**; job 7 (50 frames) about 2 h. The plan in docs/RESULTS.md ("Pre-label
-experiment") needs about 51 more frames (~2 h) before the model can pre-label the rest.
+**5.8 h**; job 7 (50 frames) about 2 h.
+
+**Plan from 2026-12-15: only the test frames are labelled by hand.** Train frames get the
+camera homography snapped to the floor paint (`scripts/kp_autolabel.py`), with no hand
+correction. The 13 test (val) frames that weren't labelled yet are in their own task,
+**`kp-g1-test`** (task 10, one job, no pre-labels; `scripts/kp_test_task.py`): about 30 min
+at 2.3 min per frame. They are kp-g1 job 7 frames 37–38, job 8 frames 16–17, and job 9
+frames 3–10 and 34; label them in `kp-g1-test`, not in kp-g1. With job 7's frames 0–7
+that makes 21 test frames. Export the new task like kp-g1, with its own output folder
+(`--out data/interim/datasets/nbb_kp_g1_test`).
 
 When a job is done: Menu → *Change job state* → **completed**.
 

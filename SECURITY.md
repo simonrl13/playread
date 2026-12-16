@@ -60,6 +60,7 @@ Keep this file updated whenever a dependency, data source, secret or external se
 - Licenses: see [Licenses](#licenses) below.
 
 ## Anthropic API (pre-label experiment)
+- Status: **not used** (decision 2026-12-15: no API setup). No frame has been sent.
 - `scripts/kp_autolabel.py claude` sends kp-g1 frames (broadcast stills, no personal data
   beyond what the broadcast shows) to the Anthropic Messages API. It runs only when called by
   hand with a spend cap (`--max-usd`); usage and cost per call are logged next to the output.

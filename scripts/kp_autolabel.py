@@ -8,6 +8,9 @@
     # compare with the hand labels from kp_label_export.py
     python scripts/kp_autolabel.py compare data/interim/autolabel/snap.json ... \\
         --labels data/interim/datasets/nbb_kp_g1/points_fiba.json
+    # training folder from trusted snaps (or --labels points_fiba.json for hand labels)
+    python scripts/kp_autolabel.py dataset --preds data/interim/autolabel/snap_train.json \\
+        --trusted-only --out data/interim/datasets/kp_g1_snap
 
 `snap` and `claude` read only the frames (and, for snap, the run cache): never the labels.
 Predictions are {image: {method: {point: [u, v]}}} in 1280x720 pixels; a point that is not
@@ -30,6 +33,13 @@ import yaml
 from playread.court.homography import landmarks, project
 from playread.court.spec import FIBA
 from playread.cv.cvat import keypoint_names
+from playread.cv.kp_labelling import (
+    court_bbox,
+    keypoint_bbox,
+    label_qa,
+    to_model_layout,
+    yolo_pose_line,
+)
 from playread.cv.line_snap import SnapConfig, near_court_mask, paint_edges, snap_homography
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -330,6 +340,48 @@ def cmd_compare(a) -> None:
         df.to_csv(a.csv, index=False)
 
 
+def cmd_dataset(a) -> None:
+    """Training folder (images/ + labels/, YOLO pose in the model layout) from auto-labels
+    (--preds, one method) or hand labels (--labels points_fiba.json)."""
+    cfg = _cfg()
+    names, ex = _names(cfg), cfg["export"]
+    img_dir = ROOT / cfg["autolabel"]["images"]
+    if a.preds:
+        raw = json.loads(a.preds.read_text())
+        recs = {}
+        for img, m in raw.items():
+            if a.trusted_only and not m.get(f"{a.method}_info", {}).get("trusted", True):
+                continue
+            recs[img] = {n: (*m[a.method][n], 2) for n in names if n in m.get(a.method, {})}
+    else:
+        recs = {
+            img: {n: tuple(p) for n, p in r["points"].items() if n in names}
+            for img, r in json.loads(a.labels.read_text()).items()
+        }
+    if a.images:
+        keep = {ln.strip() for ln in a.images.read_text().splitlines() if ln.strip()}
+        recs = {k: v for k, v in recs.items() if k in keep}
+    for sub in ("images", "labels"):
+        (a.out / sub).mkdir(parents=True, exist_ok=True)
+        for old in (a.out / sub).iterdir():
+            old.unlink()
+    S, n_ok = ex["stretch"], 0
+    for img_name, pts in sorted(recs.items()):
+        img = cv2.imread(str(img_dir / img_name))
+        h, w = img.shape[:2]
+        q = label_qa(pts, FIBA, (w, h), ex["residual_px"], ex["min_points"], ex["border_px"])
+        if q.n_points < ex["min_points"] or q.H is None:
+            continue
+        kp = to_model_layout(pts)
+        box = court_bbox(q.H, FIBA, (w, h)) or keypoint_bbox(kp, (w, h))
+        cv2.imwrite(str(a.out / "images" / img_name), cv2.resize(img, (S, S)) if S else img)
+        (a.out / "labels" / (Path(img_name).stem + ".txt")).write_text(
+            yolo_pose_line(kp, box, (w, h)) + "\n", encoding="utf-8"
+        )
+        n_ok += 1
+    print(f"{n_ok} of {len(recs)} frames -> {a.out}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -346,8 +398,17 @@ def main() -> None:
     k.add_argument("preds", nargs="+")
     k.add_argument("--labels", type=Path, required=True)
     k.add_argument("--csv", type=Path)
+    d = sub.add_parser("dataset")
+    src = d.add_mutually_exclusive_group(required=True)
+    src.add_argument("--preds", type=Path)
+    src.add_argument("--labels", type=Path)
+    d.add_argument("--method", default="snap")
+    d.add_argument("--trusted-only", action="store_true")
+    d.add_argument("--images", type=Path, help="text file: image names to keep")
+    d.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    {"snap": cmd_snap, "claude": cmd_claude, "compare": cmd_compare}[a.cmd](a)
+    cmds = {"snap": cmd_snap, "claude": cmd_claude, "compare": cmd_compare, "dataset": cmd_dataset}
+    cmds[a.cmd](a)
 
 
 if __name__ == "__main__":
