@@ -8,7 +8,7 @@
         --repeat 2 --name court_kp_g1_snap
 
 The Roboflow export is 576x576 (broadcast frames stretched to a square), so training runs at
-576. `--hours` is a hard wall-clock cap (ultralytics `time`); best.pt / last.pt and
+576. `--hours` is a hard wall-clock cap (ultralytics `time`; 0 = no cap); best.pt / last.pt and
 results.csv are written every epoch under models/runs/<name>/.
 """
 
@@ -29,7 +29,7 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=200)
     ap.add_argument("--imgsz", type=int, default=576)
     ap.add_argument("--batch", type=int, default=16)
-    ap.add_argument("--hours", type=float, default=1.75, help="wall-clock cap")
+    ap.add_argument("--hours", type=float, default=1.75, help="wall-clock cap; 0 = none")
     ap.add_argument("--patience", type=int, default=50)
     ap.add_argument("--extra", type=Path, nargs="*", default=[], help="added to train/")
     ap.add_argument("--repeat", type=int, default=1, help="copies of each --extra frame")
@@ -48,7 +48,7 @@ def main() -> None:
         epochs=a.epochs,
         imgsz=a.imgsz,
         batch=a.batch,
-        time=a.hours,
+        time=a.hours or None,
         patience=a.patience,
         seed=0,
     )

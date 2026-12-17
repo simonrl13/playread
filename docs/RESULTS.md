@@ -14,10 +14,55 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Tracker | ID switches / min | – | labeled NBB clip | | |
 | Team clustering | % correct | – | labeled crops | | |
 | Court keypoints `court_kp_v1` → homography — **public NBA test split, not NBB** | court error of the labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.098 m** / 0.114 / 0.148 m; 98.3% of frames < 0.5 m; fit 99.1% (115/116); label floor (homography from the labels themselves) 0.048 m; PCK@5 px 0.80 at 576 px | basketball-court-detection-2 v22 `test` (116 frames, NBA courts), never used for any choice | 2026-12-15 | c873fc9 |
-| Court homography | reprojection error (m) | – | held-out NBB frames | | |
+| Court keypoints `court_kp_g1_snap_long` → homography — **NBB, one arena only** | court error of the hand-labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.23 m** / 0.25 / 0.38 m; 21/21 frames < 0.5 m; fit 21/21; label floor 0.10 m (`court_kp_v1`: fit 8/21, 0.72 m on those; camera tracker: 0.44 m, 12/21 < 0.5 m) | g1 (Arena Unifacisa), 21 hand-labelled test frames, minutes apart from the training frames but the **same game and arena** | 2026-12-16 | a3000c7 |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-16, **court keypoints fine-tuned on automatic g1 labels: final scores.** Training
+  labels are the camera homography snapped to the floor paint on 112 kp-g1 train frames, with
+  no hand correction. Every run starts from `court_kp_v1` and trains on the public train split
+  plus g1 frames (batch 8, 576 px); best.pt is chosen on the public validation split, never on
+  g1. Test: 21 g1 frames labelled by hand from scratch (11 left-basket, 10 right-basket
+  views), scored with `scripts/eval_keypoints.py --spec FIBA`. Errors are per-frame medians,
+  over the frames with a fit.
+
+  | model | g1 training frames | epochs | fit | points found | court error median / p90 | < 0.5 m | PCK@10 px |
+  |---|---|---|---|---|---|---|---|
+  | `court_kp_v1` | none | – | 8/21 | 28% | 0.72 / 2.59 m | 1/21 | 0.13 |
+  | `court_kp_g1_snap` | 112 snapped, x2 | 32 (30 min cap) | 21/21 | 84% | 0.27 / 0.42 m | 20/21 | 0.69 |
+  | **`court_kp_g1_snap_long`** | same | 200 (best 189; 5.7 h) | 21/21 | 86% | **0.23 / 0.38 m** | 21/21 | 0.74 |
+  | camera tracker (`full_r1` cache) | – | – | 21/21 | – | 0.44 / 1.73 m | 12/21 | – |
+  | hand labels themselves (floor) | – | – | 21/21 | – | 0.10 m | – | – |
+
+  Pixels are on the 576x576 stretched image (10 px = 22 px across, 12.5 px down at
+  1280x720), so they don't compare with the pre-label experiment below.
+  **Long vs short run: no clear difference per frame** (long better on 10 of 21; median paired
+  difference 0.006 m, bootstrap 95% CI -0.035 to 0.041). The long run is the one to use: it
+  scores higher on the public validation split (pose mAP50-95 0.957 vs 0.950) and has no frame
+  above 0.5 m. It beats the camera tracker on 18 of 21 frames.
+  No loss on the public NBA test split (116 frames, run as a regression check): court error
+  median 0.087 m for the long run, 0.108 m for the short one, 0.098 m for `court_kp_v1`.
+
+  **Snapped vs hand labels** (ablation): the same 9 g1 frames, x10, 30 min cap (18 epochs).
+  Scored on the 13 test frames neither run trained on; the other 8 test frames are training
+  data here.
+
+  | labels on the 9 frames | median px | PCK@10 px | court error median / p90 |
+  |---|---|---|---|
+  | snapped (`court_kp_abl_snap`) | 5.9 | 0.77 | 0.24 / 0.33 m |
+  | hand (`court_kp_abl_hand`) | 3.9 | 0.78 | 0.23 / 0.29 m |
+
+  Hand labels give smaller pixel errors (better on 11 of 13 frames; median paired difference
+  1.7 px, CI 0.8 to 3.1) but no clear gain on the court (0.03 m, CI -0.01 to 0.04). One
+  training run each, so run-to-run noise is not measured.
+
+  **Limitations.** (1) **One arena, one game**: nothing here shows the model works in another
+  gym, and the snap needs blue floor paint. (2) Only 21 test frames, from 5 stretches of the
+  game. (3) The error is measured at labelled court points, not at players' feet. (4) The snap
+  settings were tuned by eye on unlabelled frames that include the 13 later test frames; their
+  labels did not exist yet. Label check on the 13 new frames: one stray point
+  (`right_key_base_far`, g1_t05909) set to outside, five flagged points kept after a look at
+  the image.
 - 2026-12-15, **pre-label experiment on kp-g1 (court keypoints, g1 Unifacisa)**. Reference:
   Simon's hand labels of the first 10 frames of task `kp-g1` (8 val, 2 train), 122 points,
   the 3-point joins left out (see below) and the 5 points flagged by the label check set to

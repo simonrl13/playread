@@ -94,6 +94,9 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       per segment. On NBB it fits 90% of g2 frames but 26% of g1 (Unifacisa court looks
       different) → fine-tune on the round-1 NBB keypoint labels, then measure on held-out NBB
       frames. `scripts/kp_calibrate.py` re-calibrates a cached run (g2 done, RESULTS notes).
+      Status 2026-12-16: fine-tuned on 112 automatically labelled g1 frames: 0.23 m median
+      court error, fit on 21/21 hand-labelled g1 test frames. One arena only. Next: re-map the
+      g1 tracks, then test a second arena (README, "Next step").
 - [ ] Projection: feet point of each box → court coords → TrackingFrame (`source="cv"`)
 - [ ] Jersey OCR (stretch): only if ID switches make the plays layer unusable.
 

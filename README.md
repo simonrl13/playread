@@ -35,20 +35,43 @@ as the source of candidates.
 
 ## Results
 Every metric lives in [docs/RESULTS.md](docs/RESULTS.md), with its date, data and commit. What is
-measured so far (2026-12-15):
+measured so far (2026-12-16):
 
 | Component | Result | Measured on |
 |---|---|---|
-| Court keypoints → homography | median court error **0.098 m** per frame (p90 0.148 m), homography found in 99% of frames; label noise floor 0.048 m | public NBA test split (116 frames), not NBB yet |
+| Court keypoints → homography | median court error **0.098 m** per frame (p90 0.148 m), homography found in 99% of frames; label noise floor 0.048 m | public NBA test split (116 frames) |
+| Same model fine-tuned on automatically labelled NBB frames | median court error **0.23 m** per frame (p90 0.38 m), homography found in 21 of 21 frames; before fine-tuning: 8 of 21, 0.72 m; label noise floor 0.10 m | 21 hand-labelled frames of one NBB game. **One arena only**: other gyms not measured |
 | PBP → tracking shot alignment | median abs. error 1.3 ft, 86.9% within 3 ft | 160 shots, 1 SportVU game |
 | Player / ball detector (`det_r1`) | mAP50 player 0.95, referee 0.81, rim 1.00, ball 0.61 (only 5 ball boxes) | 20 NBB validation frames (one arena unseen in training); biased towards the baseline, see RESULTS |
 | Game clock OCR (scorebug) | clock-running time found: 96% / 99% of 40 min (after the 12-14 correction); reads within 0.5 s of a 1 s/s countdown (p95) | 2 NBB broadcasts; self-consistency, not hand labels |
 
 Not measured yet (waiting for hand labels): coverage classifier accuracy, screen / PnR
-precision and recall, NBB court homography error, tracking ID switches (the evaluation
+precision and recall, court homography error in other NBB arenas, tracking ID switches (the evaluation
 harness is ready: `scripts/eval_tracking.py`), team clustering. Descriptive notes on
 NBB video, like the keypoint model fitting 90% of frames in one arena and 26% in the other,
 are in RESULTS.md and are not accuracy numbers.
+
+## Next step: player positions on the fitted court (proposal)
+The fitted court turns a player's feet in the picture into meters on the floor. Smallest
+useful step first:
+
+1. **Re-map the g1 tracks with the new court model.** `scripts/kp_calibrate.py` already does
+   this: same detections and player ids, new court positions. No new labels or training.
+   Compare with the current camera-tracker version: share of frames with a court, players
+   placed outside the court, frame-to-frame jitter, and a side-by-side clip.
+   *Go on if* at least 95% of live frames get a court and jitter is no worse.
+2. **Measure player position error.** Hand-mark the feet of a few players per test frame and
+   compare their court positions, in meters. The 0.23 m above is for court points only;
+   detection boxes and hidden feet add error.
+3. **First basketball output: spacing.** Distances between the five attackers, and from the
+   ball handler to the nearest defender, per half-court possession of g1. It needs the team
+   split but not stable long-term ids or pick-and-roll detection.
+4. **Second arena.** Label about 15 frames of g2 (Mogi) from scratch as a test set and score
+   the same model. This decides whether each gym needs its own automatic labels. It has to
+   come before any claim beyond Arena Unifacisa.
+5. **Pick-and-roll coverage** on the new positions. The main 2-2.5 m coverage thresholds leave room
+   for an error of this size, but missed players at the screen and lost ids are still the
+   bigger problem, and a better court fit does not solve them.
 
 ## Setup
 ```bash
