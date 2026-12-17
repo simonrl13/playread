@@ -1,0 +1,7 @@
+# NBB scorebug: shot clock and scores (scripts/bug_crops.py, playread.cv.scorebug).
+# Boxes x0, y0, x1, y1 on the 1280x720 frame.
+sample_hz: 4
+boxes:
+  shot: [894, 658, 936, 686]
+  score_left: [494, 634, 576, 686]
+  score_right: [580, 634, 662, 686]
