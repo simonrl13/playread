@@ -45,3 +45,15 @@ def vote_per_track(track_ids: np.ndarray, labels: np.ndarray) -> dict[int, int]:
         lab = labels[(track_ids == t) & (labels >= 0)]
         out[int(t)] = int(np.bincount(lab).argmax()) if len(lab) else -1
     return out
+
+
+def teams_from_jersey(
+    visible: np.ndarray, white: np.ndarray, black: np.ndarray, split: float = 0.1
+) -> tuple[np.ndarray, np.ndarray]:
+    """White team against black team from `cv.appearance` readings -> (label 0 white / 1 black
+    / -1 no reading, weight). The weight grows with the visible share of the torso and with how
+    clear the reading is, so a half-covered player hardly votes."""
+    s = np.asarray(white, float) - np.asarray(black, float) - split
+    ok = np.isfinite(s)
+    label = np.where(ok, np.where(s > 0, 0, 1), -1)
+    return label, np.where(ok, np.asarray(visible, float) * np.abs(np.nan_to_num(s)), 0.0)

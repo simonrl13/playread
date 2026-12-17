@@ -76,6 +76,9 @@ Keep this file updated whenever a dependency, data source, secret or external se
   every API call needs a random per-session token (passed in the URL fragment, so it is not
   logged or sent as a referrer). Request bodies are capped at 64 KB and validated against
   fixed vocabularies; item keys are looked up, never used as paths.
+- `scripts/video_pnr.py confirm` and `scripts/clip_review.py review` use the same guard; clips
+  are served only by their listed key. `clip_review.py render` calls the local `ffmpeg` with a
+  fixed argument list (no shell).
 - Labels are written to `data/labels/<game_id>/*.jsonl` (gitignored, append-only). They are
   derived from licensed tracking data: keep them local unless the data terms allow sharing.
 
@@ -103,6 +106,12 @@ Much of this repo is written with Claude Code. Before merging:
 - Check that tests actually assert something (not just "runs without error").
 
 ## Data, rights and privacy
+- **Derived footage on this machine:** scorebug crops (`clock/bug_crops.npz`), small player crops
+  (`appearance/`) and the review clips (`clip_review/*.mp4`), all under `data/interim/cv/<id>/`
+  (gitignored). Same rules as the broadcasts: never committed, never uploaded.
+- **League site (lnb.com.br): no automated access.** Its robots.txt excludes AI crawlers. A few
+  pages were fetched on 2026-12-17 before that was checked; the copies were deleted and nothing
+  from them is used. Official play-by-play or box scores only if Simon saves the page by hand.
 - Game footage is owned by the league/broadcasters (NBB audiovisual rights are held by
   Sportradar). Use it for analysis and short demo clips only; never commit or redistribute
   full games.

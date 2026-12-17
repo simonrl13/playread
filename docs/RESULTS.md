@@ -17,9 +17,58 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Court keypoints `court_kp_g1_snap_long` → homography — **NBB, one arena only** | court error of the hand-labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.23 m** / 0.25 / 0.38 m; 21/21 frames < 0.5 m; fit 21/21; label floor 0.10 m (`court_kp_v1`: fit 8/21, 0.72 m on those; camera tracker: 0.44 m, 12/21 < 0.5 m) | g1 (Arena Unifacisa), 21 hand-labelled test frames, minutes apart from the training frames but the **same game and arena** | 2026-12-16 | a3000c7 |
 | Court keypoints `court_kp_g1_snap_long` → homography — **NBB, second arena (Mogi), unseen in training** | same metric | **0.30 m** (95% CI 0.20–0.37) / 0.38 / 0.77 m; 12/15 frames < 0.5 m; fit 15/15; label floor 0.05 m (`court_kp_v1`: fit 14/15, 0.34 m: the g1 fine-tuning makes no clear difference here) | g2 (Mogi's arena), 15 frames hand-labelled from scratch, at least 60 s apart, none used for training or any choice | 2026-12-17 | feat/g2-court-result |
 | Player position (box → court), g1 — **one arena only** | distance between the pipeline's position and the point between the player's feet (body-pose ankles on the hand-labelled court): median / p90 | **0.66 m** (95% CI 0.56–0.73) / 1.01 m; with the free-throw correction (`--foot-raise 0.055`) 0.30 m (0.27–0.37) / 0.64 m; camera tracker, no correction: 0.87 / 2.06 m | 124 players (of 177 on court) in 21 g1 test frames; not hand labels (see note) | 2026-12-17 | b101251 |
+| Possessions from the scorebug, g1 — **one arena only** | points per team vs the final score; score changes where the team found attacking (shot clock + side of the court) is the team that scored | 73–59, equal to the final score; **61 of 64** (95%); 139 possessions (70 Unifacisa, 69 Brasília). Number and boundaries not yet checked against an outside source | whole g1 broadcast, `scripts/video_possessions.py` | 2026-12-17 | PR #8 |
+| Usable possessions (ids + ball holder), g1 — **one arena only** | Unifacisa half-court possessions with ≥ 4 attackers tracked and ball holder known, each ≥ 80% of the settled time; gate ≥ 30 | **12 of 60: gate not met** (attackers alone 38, ball alone 17; Brasília 2 of 62). Coverage, not accuracy: whether the ids and holders are right waits for the clip review | whole g1 broadcast, same script | 2026-12-17 | PR #8 |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-17, **playbook milestones 1 and 2 on g1 (one arena): the gate is not met.**
+  - *Count.* 12 usable Unifacisa half-court possessions out of 60, gate 30. Four or more
+    attackers are tracked long enough in 38, the ball holder is known long enough in 17. So the
+    ball is the main blocker; with a perfect ball the count could reach 38. "Known" counts an
+    attacker holding the ball or the ball seen in the air. Positions filled in over gaps of up
+    to 2 s count as tracked. State of the ball over live play: held by an attacker 50%, with
+    somebody who isn't a tracked attacker 13%, in the air 7%, unknown 30%. The detector finds any
+    ball candidate in 59% of live frames (41% at confidence 0.15 or more).
+  - *The limits matter.* With the holder called known from probability 0.5 instead of 0.8 the
+    count is 21; asking for 70% of the time instead of 80%, it is 17; both together 37. The gate
+    stays as agreed; the clip review will show whether a lower probability is still right.
+  - *How it got there.* An earlier version counted 2 to 3. What helped: ball candidates on every
+    video frame instead of every third; jersey colour read only from the part of the torso that
+    nobody covers (frames with more than five "white" players: 10% → 4%); players whose feet are
+    behind the score graphic placed from their head. A look at the first review clips showed the
+    ball called "in the air" while a defender or an untracked player held it; that is now its own
+    state and doesn't count as known. All settings were chosen on g1 itself.
+  - *Feet from the head.* Error against visible feet near the bottom of the picture: median
+    0.53 m, p90 1.50 m (5,295 boxes of the second half of the video, constant fitted on the first half).
+  - *Ids, simulated.* Clean NBA tracking (59 possessions) damaged by a simulated tracker: jumps
+    per possession 38.4 raw, 1.98 after stitching, 1.37 after joining (players missed 60% of the
+    time when covered; 92% of the positions kept). Perfect team labels, so a check of the step, not a video number.
+  - *Possessions.* Both scores only ever change by 1, 2 or 3 and end 73–59, as reported in the
+    press. Shot clock unreadable in 2.4% of samples. All 132 points were given to a possession;
+    for that, the score graphic's delay (7 s) was measured on the same game. Per quarter
+    (Unifacisa / Brasília): 19/19, 17/17, 17/17, 17/16. Comparison with the official box score:
+    not done, the league site doesn't allow automated access.
+- 2026-12-17, **how good must tracking be? (simulation)** Clean NBA tracking damaged one way at a
+  time, share of ball screens still found relative to clean tracking (`scripts/damage_test.py`,
+  463 half-court possessions of 3 games; strict rules 240 screens, recall-first rules 857). "Repaired" = short gaps
+  filled and positions smoothed, as on video.
+
+  | damage | strict: raw / repaired | recall-first: raw / repaired |
+  |---|---|---|
+  | none | 1.00 / 0.87 | 0.95 / 0.89 |
+  | position noise 0.2 m | 0.05 / 0.83 | 0.87 / 0.87 |
+  | position noise 0.4 m | 0.00 / 0.62 | 0.45 / 0.81 |
+  | 10% of player time missing | 0.32 / 0.46 | 0.65 / 0.65 |
+  | 20% of player time missing | 0.15 / 0.22 | 0.49 / 0.52 |
+  | ball holder unknown 20% | 0.68 / 0.63 | 0.85 / 0.79 |
+  | ball holder unknown 40% | 0.45 / 0.46 | 0.74 / 0.70 |
+  | one id swap per 10 s | 0.96 / 0.84 | 0.94 / 0.89 |
+  | **all together at about the gate's level** | 0.01 / 0.28 | 0.52 / 0.56 |
+
+  Missing players hurt most; noise is repaired well. **Even a possession that just passes the gate
+  keeps only about half of its ball screens** with today's rules, so passing the gate is
+  necessary, not sufficient, for milestone 3.
 - 2026-12-17, **court model in a second arena (g2, Mogi).** 15 game-view frames labelled by Simon
   from scratch (`kp-g2-test`), scored with `scripts/eval_keypoints.py --spec FIBA`, single
   frames without smoothing over time. No g2 frame was used in training.

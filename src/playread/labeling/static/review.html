@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>playread — clip review</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: 8px 16px; background: #222; display: flex; gap: 22px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 10px; }
+  video { width: 100%; max-height: 70vh; background: #000; display: block; }
+  #bar { height: 5px; background: #333; } #pos { height: 5px; background: #90caf9; width: 0; }
+  #q { font-size: 22px; margin: 12px 0 8px; min-height: 30px; }
+  button { font-size: 17px; padding: 9px 16px; margin: 0 8px 8px 0; cursor: pointer;
+    background: #333; color: #eee; border: 1px solid #555; border-radius: 5px; }
+  button b { color: #90caf9; margin-right: 6px; }
+  .muted { color: #aaa; font-size: 14px; } #err { color: #ff8a80; }
+  #flash { color: #ffcc80; }
+</style>
+</head>
+<body>
+<header><b>Clip review (one arena)</b><span id="progress"></span><span id="left" class="muted"></span></header>
+<main>
+  <video id="v" muted playsinline></video>
+  <div id="bar"><div id="pos"></div></div>
+  <div id="q"></div>
+  <div id="answers"></div>
+  <div><span id="flash"></span> <span id="err"></span></div>
+  <p class="muted">Space: pause or play. Left / right arrow: one step back or on.
+    R: play again. Z: undo the last answer. Every finished clip is saved; close the page any time.</p>
+</main>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const api = (p, o = {}) =>
+  fetch(p, { ...o, headers: { "X-Token": token, "Content-Type": "application/json" } });
+const $ = id => document.getElementById(id), v = $("v"), FRAME = 1 / 30;
+let items = [], cur = null, url = null, steps = [], step = 0, ans = null, t0 = 0, busy = false;
+let sessionS = 0, sessionN = 0;
+
+const YNU = [["y", "Yes", "yes"], ["n", "No", "no"], ["u", "Can't tell", "unclear"]];
+function buildSteps(c) {
+  return [
+    { kind: "watch",
+      q: "Watch. Press J each time a letter jumps to a different player (not at a \"clock was stopped\" cut).",
+      keys: [["j", "Letter jumped", "jump"], ["Enter", "Done watching", "done"]] },
+    { kind: "team", q: "Is the WHITE team attacking in this possession?", keys: YNU },
+    { kind: "bounds", q: "Do START and END come at the right moments (within about 2 s)?",
+      keys: [["y", "Both right", "ok"], ["s", "Start wrong", "start_wrong"],
+             ["e", "End wrong", "end_wrong"], ["b", "Both wrong", "both_wrong"],
+             ["u", "Can't tell", "unclear"]] },
+    ...c.moments.map((m, i) => ({ kind: "ball", i, m, keys: YNU,
+      q: `Ball check ${i + 1} of ${c.moments.length}: ` + (m.state === "held"
+        ? `does player ${m.player} have the ball?`
+        : "is the ball in the air or loose (nobody holds it)?") })),
+  ];
+}
+
+function header() {
+  const done = items.filter(i => i.labeled).length;
+  $("progress").textContent = `${done} of ${items.length} clips done`;
+  if (sessionN) {
+    const min = Math.ceil(sessionS / sessionN * (items.length - done) / 60);
+    $("left").textContent = `about ${min} min left at your pace`;
+  }
+}
+
+async function next() {
+  header();
+  const todo = items.find(i => !i.labeled);
+  if (!todo) {
+    cur = null; v.removeAttribute("src"); v.load();
+    $("q").textContent = "All clips done. Thank you, you can close this page.";
+    $("answers").innerHTML = ""; return;
+  }
+  const r = await api(`/api/video?key=${encodeURIComponent(todo.key)}`);
+  if (!r.ok) { $("err").textContent = "Could not load the clip."; return; }
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(await r.blob());
+  cur = todo; steps = buildSteps(cur); step = 0;
+  ans = { jumps: [], team: null, bounds: null, ball: cur.moments.map(() => null) };
+  t0 = performance.now();
+  v.src = url;
+  await new Promise(ok => { v.onloadeddata = ok; });
+  enter();
+}
+
+function enter() {
+  const s = steps[step];
+  $("err").textContent = ""; $("flash").textContent = "";
+  $("q").textContent = s.q; $("answers").innerHTML = "";
+  for (const [k, label, val] of s.keys) {
+    const b = document.createElement("button");
+    b.innerHTML = `<b>${k === "Enter" ? "Enter" : k.toUpperCase()}</b>${label}`;
+    b.onclick = () => { b.blur(); answer(val); };
+    $("answers").appendChild(b);
+  }
+  if (s.kind === "watch") { v.currentTime = 0; play(); }
+  else if (s.kind === "ball") { v.pause(); v.currentTime = s.m.t; }
+}
+
+function play() { v.playbackRate = 0.5; v.play(); }
+
+async function answer(val) {
+  if (!cur || busy) return;
+  const s = steps[step];
+  if (s.kind === "watch") {
+    if (val === "jump") {
+      ans.jumps.push(Math.min(v.currentTime, cur.duration_s));
+      $("flash").textContent = `${ans.jumps.length} jump(s) noted`; return;
+    }
+  } else if (s.kind === "ball") ans.ball[s.i] = val;
+  else ans[s.kind] = val;
+  if (step < steps.length - 1) { step++; enter(); return; }
+  busy = true;
+  const elapsed = (performance.now() - t0) / 1000;
+  try {
+    const r = await api("/api/label", { method: "POST", body: JSON.stringify({
+      key: cur.key, labels: { ...ans, elapsed_s: Math.min(elapsed, 3600) } }) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    cur.labeled = true; sessionS += elapsed; sessionN++;
+  } catch (e) { $("err").textContent = `Not saved: ${e.message}. Press the key again.`; return; }
+  finally { busy = false; }
+  await next();
+}
+
+function undo() {
+  if (!cur) return;
+  if (steps[step].kind === "watch") {
+    ans.jumps.pop(); $("flash").textContent = `${ans.jumps.length} jump(s) noted`;
+  } else { step--; enter(); }
+}
+
+v.ontimeupdate = () => {
+  $("pos").style.width = v.duration ? `${100 * v.currentTime / v.duration}%` : "0";
+};
+document.addEventListener("keydown", e => {
+  if (!cur || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); v.paused ? play() : v.pause(); return; }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault(); v.pause();
+    v.currentTime += (e.key === "ArrowRight" ? 3 : -3) * FRAME; return;
+  }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === "r") { v.currentTime = 0; play(); return; }
+  if (k === "z") { undo(); return; }
+  const hit = steps[step].keys.find(x => x[0] === k);
+  if (hit) { e.preventDefault(); answer(hit[2]); }
+});
+(async () => {
+  const r = await api("/api/items");
+  if (!r.ok) { $("q").textContent = "Open the full link printed in the terminal."; return; }
+  items = await r.json(); next();
+})();
+</script>
+</body>
+</html>
