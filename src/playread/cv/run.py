@@ -30,7 +30,7 @@ from playread.cv.segments import (
     thumbnail,
 )
 from playread.cv.shot_filter import cut_score, hsv_hist
-from playread.cv.teams import cluster_teams, torso_color
+from playread.cv.teams import cluster_teams, teams_from_jersey, torso_color
 from playread.data.schema import COLUMN_NAMES, coerce
 from playread.tracking.ball import BallHolderConfig, raw_holders, smooth_holders
 from playread.tracking.project import feet_points, on_court, to_court
@@ -332,7 +332,7 @@ def assign_team_labels(people: pd.DataFrame, spec: CourtSpec, cfg: TrackRunConfi
     return lab
 
 
-def assemble(
+def assemble_players(
     frames: pd.DataFrame,
     dets: pd.DataFrame,
     seg: np.ndarray,
@@ -342,15 +342,24 @@ def assemble(
     cfg: TrackRunConfig,
     *,
     do_stitch: bool,
-    game_id: str,
-    fps: float,
-):
-    """-> (TrackingFrame of players at the video rate, ball holder table, per-track stats).
-    Referees and off-court people are dropped; replay segments are dropped (de-duplication)."""
+    jersey: pd.DataFrame | None = None,
+    feet_only: bool = False,
+) -> pd.DataFrame:
+    """Detections of the two teams on the court, with a track id (`stitched_id`), a team per
+    track (`team_vote`), court position and box. Referees, off-court people and replay
+    segments are dropped. `jersey`: readings of `cv.appearance` by detection row (visible,
+    white, black), used instead of the whole-torso colour. `feet_only`: see overlay_flags."""
     seg_of = pd.Series(seg, index=frames["frame"].to_numpy())
     people = dets[dets["cls"] != BALL].copy()
     people["seg_id"] = people["frame"].map(seg_of).fillna(-1).astype(int)
-    people["team"] = assign_team_labels(people, spec, cfg)
+    if jersey is None:
+        people["team"] = assign_team_labels(people, spec, cfg)
+    else:
+        j = jersey.reindex(people.index)
+        lab, weight = teams_from_jersey(j["visible"], j["white"], j["black"])
+        ref = (people["cls"] == REFEREE).to_numpy()
+        people["team"] = np.where(ref, 2, lab)
+        people["team_weight"] = np.where(ref, 0.3, weight)
     people["track_id"] = people[f"trk_{tracker}"]
     keep_segs = set(segs.loc[~segs["replay"], "seg_id"]) if len(segs) else set()
     people = people[people["seg_id"].isin(keep_segs) & (people["track_id"] >= 0)]
@@ -367,7 +376,7 @@ def assemble(
     # lose their court position (box bottom != feet); short gaps get interpolated
     ov = scale_boxes(cfg.overlays, cfg.frame_size, cfg.overlay_ref_size)
     inside, trunc = overlay_flags(
-        people[["x0", "y0", "x1", "y1"]].to_numpy(float), ov, cfg.frame_size
+        people[["x0", "y0", "x1", "y1"]].to_numpy(float), ov, cfg.frame_size, feet_only=feet_only
     )
     people = people[~inside].copy()
     people.loc[trunc[~inside], ["x", "y"]] = np.nan
@@ -377,7 +386,25 @@ def assemble(
     xy = people[["x", "y"]].to_numpy(float)
     people = people[np.isfinite(xy).all(axis=1)]
     people = people[on_court(people[["x", "y"]].to_numpy(float), spec, cfg.court_margin)]
-    players = people[people["team_vote"].isin([0, 1])]
+    return people[people["team_vote"].isin([0, 1])]
+
+
+def assemble(
+    frames: pd.DataFrame,
+    dets: pd.DataFrame,
+    seg: np.ndarray,
+    segs: pd.DataFrame,
+    tracker: str,
+    spec: CourtSpec,
+    cfg: TrackRunConfig,
+    *,
+    do_stitch: bool,
+    game_id: str,
+    fps: float,
+):
+    """-> (TrackingFrame of players at the video rate, ball holder table, per-track stats).
+    Referees and off-court people are dropped; replay segments are dropped (de-duplication)."""
+    players = assemble_players(frames, dets, seg, segs, tracker, spec, cfg, do_stitch=do_stitch)
     tf = pd.DataFrame(
         {
             "game_id": game_id,
@@ -400,6 +427,8 @@ def assemble(
     boxes = players.rename(columns={"stitched_id": "entity_id"})[
         ["frame", "entity_id", "x0", "y0", "x1", "y1"]
     ]
+    seg_of = pd.Series(seg, index=frames["frame"].to_numpy())
+    keep_segs = set(segs.loc[~segs["replay"], "seg_id"]) if len(segs) else set()
     in_game = frames[frames["frame"].map(seg_of).isin(keep_segs)]
     balls = dets[dets["cls"] == BALL]
     holders = smooth_holders(raw_holders(in_game, balls, boxes, cfg.ball), cfg.ball)
