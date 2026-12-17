@@ -117,6 +117,35 @@ def stitch_segment(seg: pd.DataFrame, cfg: StitchConfig) -> dict[int, int]:
     return mapping
 
 
+def split_team_switches(dets: pd.DataFrame, window: int) -> pd.DataFrame:
+    """Cut tracks that jump to a player of the other team (or a referee). Each detection gets
+    the most common `team` of its track over a centered `window` of detections; where that
+    changes, a new track id starts. `team` becomes the local vote. Isolated wrong labels
+    don't split a track. Needs seg_id, track_id, frame, team; unknown teams (-1) don't vote."""
+    out = dets.sort_values(["seg_id", "track_id", "frame"]).copy()
+    key = [out["seg_id"], out["track_id"]]
+    teams = sorted(t for t in out["team"].unique() if t >= 0)
+    if not teams or window < 2:
+        return dets
+    votes = np.column_stack(
+        [
+            (out["team"] == k)
+            .astype(float)
+            .groupby(key)
+            .transform(lambda s: s.rolling(window, center=True, min_periods=1).sum())
+            for k in teams
+        ]
+    )
+    vote = np.where(votes.max(axis=1) > 0, np.array(teams)[votes.argmax(axis=1)], -1)
+    new_track = (out[["seg_id", "track_id"]].diff() != 0).any(axis=1).to_numpy()
+    flip = np.r_[False, vote[1:] != vote[:-1]]
+    tracked = out["track_id"].to_numpy() >= 0
+    ids = np.cumsum(new_track | flip)
+    out["track_id"] = np.where(tracked, ids, -1)
+    out["team"] = np.where(tracked, vote, out["team"])
+    return out.loc[dets.index]
+
+
 def stitch(dets: pd.DataFrame, cfg: StitchConfig) -> pd.DataFrame:
     """Adds `stitched_id` (unique across segments: "<seg>_<id>"). Tracklets shorter than
     `min_tracklet_frames` get stitched_id None."""

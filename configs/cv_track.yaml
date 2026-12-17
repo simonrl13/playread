@@ -7,3 +7,7 @@ segments:
   # Duplicate-footage rule: off for NBB. On g1 it flagged 3 free-throw setups (static camera,
   # scoreboard visible) and no real replay that the scoreboard rule missed.
   use_duplicates: false
+# Cut a track when its jersey color changes for good: it jumped to an opponent or a referee
+# (on g1, 11% of detections were voted into the wrong team by a whole-track vote). Window in
+# detections of the local vote, ~1 s at the processed rate; 0 = off.
+team_split_window: 11

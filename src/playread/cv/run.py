@@ -34,7 +34,7 @@ from playread.cv.teams import cluster_teams, torso_color
 from playread.data.schema import COLUMN_NAMES, coerce
 from playread.tracking.ball import BallHolderConfig, raw_holders, smooth_holders
 from playread.tracking.project import feet_points, on_court, to_court
-from playread.tracking.stitch import StitchConfig, interpolate_gaps, stitch
+from playread.tracking.stitch import StitchConfig, interpolate_gaps, split_team_switches, stitch
 from playread.tracking.tracker import PlayerTracker, TrackerConfig
 
 TEAM_NAMES = {0: "team_light", 1: "team_dark"}
@@ -64,6 +64,7 @@ class TrackRunConfig:
     frame_size: tuple = (1280, 720)
     court_margin: float = 1.0
     team_margin: float = 0.5
+    team_split_window: int = 0  # detections; cut tracks whose jersey color changes (0 = off)
 
 
 def _match_back(det: sv.Detections, tracked: sv.Detections) -> np.ndarray:
@@ -353,6 +354,8 @@ def assemble(
     people["track_id"] = people[f"trk_{tracker}"]
     keep_segs = set(segs.loc[~segs["replay"], "seg_id"]) if len(segs) else set()
     people = people[people["seg_id"].isin(keep_segs) & (people["track_id"] >= 0)]
+    if cfg.team_split_window:
+        people = split_team_switches(people, cfg.team_split_window)
     if do_stitch:
         people = stitch(people, cfg.stitch)
     else:

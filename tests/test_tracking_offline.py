@@ -137,3 +137,21 @@ def test_flag_replays_scoreboard_and_duplicates():
     segs = flag_replays(frames, seg, sb, th, SegmentConfig())
     assert segs["replay"].tolist() == [False, True, True]
     assert segs["replay_reason"].tolist() == ["", "no_scoreboard", "duplicate"]
+
+
+def test_tracks_are_cut_where_the_jersey_color_changes_for_good():
+    from playread.tracking.stitch import split_team_switches
+
+    team = [0] * 20 + [1] * 20
+    team[8] = 1  # one wrong label is not a switch
+    team[30] = -1
+    d = pd.DataFrame({"seg_id": 0, "track_id": 4, "frame": range(40), "team": team})
+    other = pd.DataFrame({"seg_id": 1, "track_id": 4, "frame": range(40, 50), "team": 1})
+    none = pd.DataFrame({"seg_id": 1, "track_id": -1, "frame": range(40, 43), "team": [0, 1, 0]})
+    dets = pd.concat([d, other, none], ignore_index=True).sample(frac=1, random_state=0)
+    out = split_team_switches(dets, 11).sort_index()
+    ids = out["track_id"]
+    assert ids[:20].nunique() == 1 and ids[20:40].nunique() == 1 and ids[40:50].nunique() == 1
+    assert ids[:50].nunique() == 3
+    assert out["team"][:40].tolist() == [0] * 20 + [1] * 20
+    assert (ids[50:] == -1).all()
