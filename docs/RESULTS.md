@@ -15,10 +15,32 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Team clustering | % correct | – | labeled crops | | |
 | Court keypoints `court_kp_v1` → homography — **public NBA test split, not NBB** | court error of the labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.098 m** / 0.114 / 0.148 m; 98.3% of frames < 0.5 m; fit 99.1% (115/116); label floor (homography from the labels themselves) 0.048 m; PCK@5 px 0.80 at 576 px | basketball-court-detection-2 v22 `test` (116 frames, NBA courts), never used for any choice | 2026-12-15 | c873fc9 |
 | Court keypoints `court_kp_g1_snap_long` → homography — **NBB, one arena only** | court error of the hand-labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.23 m** / 0.25 / 0.38 m; 21/21 frames < 0.5 m; fit 21/21; label floor 0.10 m (`court_kp_v1`: fit 8/21, 0.72 m on those; camera tracker: 0.44 m, 12/21 < 0.5 m) | g1 (Arena Unifacisa), 21 hand-labelled test frames, minutes apart from the training frames but the **same game and arena** | 2026-12-16 | a3000c7 |
+| Court keypoints `court_kp_g1_snap_long` → homography — **NBB, second arena (Mogi), unseen in training** | same metric | **0.30 m** (95% CI 0.20–0.37) / 0.38 / 0.77 m; 12/15 frames < 0.5 m; fit 15/15; label floor 0.05 m (`court_kp_v1`: fit 14/15, 0.34 m: the g1 fine-tuning makes no clear difference here) | g2 (Mogi's arena), 15 frames hand-labelled from scratch, at least 60 s apart, none used for training or any choice | 2026-12-17 | feat/g2-court-result |
 | Player position (box → court), g1 — **one arena only** | distance between the pipeline's position and the point between the player's feet (body-pose ankles on the hand-labelled court): median / p90 | **0.66 m** (95% CI 0.56–0.73) / 1.01 m; with the free-throw correction (`--foot-raise 0.055`) 0.30 m (0.27–0.37) / 0.64 m; camera tracker, no correction: 0.87 / 2.06 m | 124 players (of 177 on court) in 21 g1 test frames; not hand labels (see note) | 2026-12-17 | b101251 |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-17, **court model in a second arena (g2, Mogi).** 15 game-view frames labelled by Simon
+  from scratch (`kp-g2-test`), scored with `scripts/eval_keypoints.py --spec FIBA`, single
+  frames without smoothing over time. No g2 frame was used in training.
+
+  | model | fit | points found | court error median / p90 | < 0.5 m | PCK@10 px |
+  |---|---|---|---|---|---|
+  | `court_kp_v1` (public data only) | 14/15 | 86% | 0.34 / 0.50 m | 12/14 | 0.65 |
+  | `court_kp_g1_snap` | 15/15 | 91% | 0.32 / 0.52 m | 13/15 | 0.65 |
+  | **`court_kp_g1_snap_long`** | 15/15 | 92% | **0.30 / 0.77 m** | 12/15 | 0.66 |
+  | hand labels themselves (floor) | 15/15 | – | 0.05 m | – | – |
+
+  **The model works in Mogi's arena, but the g1 fine-tuning is not the reason**: against
+  `court_kp_v1` the long model is better on 6 of 14 frames (median paired difference 0.01 m,
+  95% CI -0.03 to 0.05). Mogi's white lines look like the public data; g1's floor didn't.
+  Compared with g1 (0.23 m) the median is 0.07 m higher (CI -0.04 to 0.18: not a clear
+  difference), but there are bad frames, which g1 did not have: 1.04, 0.84 and 0.66 m. The two worst
+  are the same view, half-court line plus right basket.
+  Limits: 15 frames of one game; error at labelled court points, not at players' feet.
+  Label check: 4 points flagged. Two set to outside before scoring (`right_3pt_top` on
+  g2_t06055, never dragged into place; `left_ft_center` on g2_t03070, on the image edge); two
+  center-circle points kept, the model has no slot for them.
 - 2026-12-17, **g1 re-mapped with the new court model, position error, first spacing numbers.**
   Detections and tracker ids are those of the 12-14 run. One game, one arena.
 

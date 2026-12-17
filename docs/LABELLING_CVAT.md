@@ -210,7 +210,7 @@ video is val) does not change between exports.
 
 ## 6. Second-arena test (task `kp-g2-test`, 15 frames, no pre-labels)
 
-Task 11: 15 game-view frames from g2 (Mogi x Unifacisa, Mogi's arena), all four quarters, at
+Done 2026-12-17 (docs/RESULTS.md). Task 11: 15 game-view frames from g2 (Mogi x Unifacisa, Mogi's arena), all four quarters, at
 least 60 s apart and at least 10 s from any g2 frame of an earlier task (some of those were
 pre-labelled). Every frame is a test frame: none is used for training or tuning. Rules are
 those of section 5, with two differences on this floor:

@@ -40,14 +40,15 @@ measured so far (2026-12-17):
 | Component | Result | Measured on |
 |---|---|---|
 | Court keypoints → homography | median court error **0.098 m** per frame (p90 0.148 m), homography found in 99% of frames; label noise floor 0.048 m | public NBA test split (116 frames) |
-| Same model fine-tuned on automatically labelled NBB frames | median court error **0.23 m** per frame (p90 0.38 m), homography found in 21 of 21 frames; before fine-tuning: 8 of 21, 0.72 m; label noise floor 0.10 m | 21 hand-labelled frames of one NBB game. **One arena only**: other gyms not measured |
+| Same model fine-tuned on automatically labelled NBB frames | median court error **0.23 m** per frame (p90 0.38 m), homography found in 21 of 21 frames; before fine-tuning: 8 of 21, 0.72 m; label noise floor 0.10 m | 21 hand-labelled frames of one NBB game (Arena Unifacisa, the arena it was fine-tuned on) |
+| Same model in a second arena | median court error **0.30 m** per frame (p90 0.77 m), homography found in 15 of 15 frames; 3 frames above 0.5 m. Without the fine-tuning: 14 of 15, 0.34 m, so no clear gain from it here | 15 hand-labelled frames of one game in Mogi's arena, never used for training |
 | Player position on the court (box → feet) | median error **0.66 m** (p90 1.01 m); 0.30 m with a correction learned from free throws | 124 players in the same 21 frames, against a body-pose model on the hand-labelled court. **One arena only** |
 | PBP → tracking shot alignment | median abs. error 1.3 ft, 86.9% within 3 ft | 160 shots, 1 SportVU game |
 | Player / ball detector (`det_r1`) | mAP50 player 0.95, referee 0.81, rim 1.00, ball 0.61 (only 5 ball boxes) | 20 NBB validation frames (one arena unseen in training); biased towards the baseline, see RESULTS |
 | Game clock OCR (scorebug) | clock-running time found: 96% / 99% of 40 min (after the 12-14 correction); reads within 0.5 s of a 1 s/s countdown (p95) | 2 NBB broadcasts; self-consistency, not hand labels |
 
 Not measured yet (waiting for hand labels): coverage classifier accuracy, screen / PnR
-precision and recall, court homography error in other NBB arenas, tracking ID switches (the evaluation
+precision and recall, court homography error beyond these two NBB arenas, tracking ID switches (the evaluation
 harness is ready: `scripts/eval_tracking.py`), team clustering. Descriptive notes on
 NBB video, like the keypoint model fitting 90% of frames in one arena and 26% in the other,
 are in RESULTS.md and are not accuracy numbers.
@@ -65,9 +66,9 @@ per team; in a visual check of 24 of them, 17 had exactly the right five attacke
 team average, not for judging a single play. Details and limits: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Next steps
-1. **Second arena.** Label about 15 frames of g2 (Mogi) from scratch as a test set and score
-   the same court model. It decides whether each gym needs its own automatic labels, and has
-   to come before any claim beyond Arena Unifacisa.
+1. **Playbook from video (one arena).** Reconstruct the plays Unifacisa runs in one game and show
+   them top-down with the play's name and key moments (docs/ROADMAP.md, Phase 2c). First come
+   player ids that last a whole possession, the ball holder and the possessions themselves.
 2. **Find all ten players more often.** Only 7% of the tracked time has exactly five against
    five. Better team labels and fewer missed or doubled players would help spacing and
    pick-and-roll alike.

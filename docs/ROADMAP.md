@@ -96,7 +96,8 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       frames. `scripts/kp_calibrate.py` re-calibrates a cached run (g2 done, RESULTS notes).
       Status 2026-12-16: fine-tuned on 112 automatically labelled g1 frames: 0.23 m median
       court error, fit on 21/21 hand-labelled g1 test frames. One arena only.
-      Status 2026-12-17: g1 re-mapped (96.6% of live frames, less jumpy). Next: second arena.
+      Status 2026-12-17: g1 re-mapped (96.6% of live frames, less jumpy). Second arena (g2,
+      Mogi, 15 hand-labelled frames): 0.30 m, fit 15/15, with 3 frames above 0.5 m.
 - [ ] Projection: feet point of each box → court coords → TrackingFrame (`source="cv"`)
       Status 2026-12-17: position error at the feet 0.66 m median, 0.30 m with the opt-in
       `--foot-raise` correction (g1 only). First output on it: spacing (`plays/spacing.py`).
