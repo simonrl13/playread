@@ -1,0 +1,15 @@
+# scripts/damage_test.py: SportVU tracking damaged one failure at a time (tracking/damage.py),
+# with and without the gap filling + smoothing used on video (tracking/repair.py).
+games: ["01.02.2016.DEN.at.GSW", "01.02.2016.OKC.at.CHA", "01.03.2016.CHI.at.TOR"]
+possessions_per_game: 60
+match_tol_s: 1.0
+seeds: [0]
+repair: {max_fill_s: 2.0, smooth_s: 0.3}
+sweeps:
+  noise_m: [0.2, 0.4]
+  missing: [0.1, 0.2, 0.3]
+  swaps: [0.5, 1.0]                  # per 10 s of possession
+  holder_unknown: [0.2, 0.4]
+combined:
+  gate: {noise_m: 0.2, missing: 0.15, swaps: 0.5, holder_unknown: 0.2}
+  weak: {noise_m: 0.4, missing: 0.25, swaps: 1.0, holder_unknown: 0.4}
