@@ -8,6 +8,9 @@ Two modes:
                 Measures PnR precision; coverage labels train/evaluate the coverage classifier.
   video_pnr   — confirm mode on video: one candidate clip, real PnR yes / no / unclear,
                 optional coverage, and the seconds spent deciding (confirmation cost).
+  clip_review — one possession on video with the player rings and the ball holder drawn in:
+                when a ring jumps to another player, whether the attacking team and the start
+                and end are right, and whether the ball holder is right at a few moments.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ OUTCOMES = (
 )
 SHOT_OUTCOMES = frozenset({"bh_shot", "pass_shot", "roll_pop_finish"})
 SHOT_ZONES = ("rim", "paint", "midrange", "corner3", "above_break3")
-MODES = ("possessions", "pnr", "video_pnr")
+MODES = ("possessions", "pnr", "video_pnr", "clip_review")
 MAX_NOTES = 500
 
 
@@ -107,3 +110,30 @@ def validate_confirm_label(d: dict) -> dict:
     if isinstance(el, bool) or not isinstance(el, (int, float)) or not 0 <= el <= MAX_ELAPSED_S:
         raise LabelError("elapsed_s must be seconds between 0 and 3600")
     return {"is_pnr": is_pnr, "coverage": coverage, "elapsed_s": float(el), "notes": _notes(d)}
+
+
+YES_NO = ("yes", "no", "unclear")
+BOUNDS = ("ok", "start_wrong", "end_wrong", "both_wrong", "unclear")
+MAX_JUMPS = 100
+
+
+def validate_review_label(d: dict, duration_s: float, n_moments: int) -> dict:
+    jumps = d.get("jumps")
+    if not isinstance(jumps, list) or len(jumps) > MAX_JUMPS:
+        raise LabelError("jumps must be a list of times")
+    for j in jumps:
+        if isinstance(j, bool) or not isinstance(j, (int, float)) or not 0 <= j <= duration_s + 1:
+            raise LabelError("a jump must be a time inside the clip")
+    ball = d.get("ball")
+    if not isinstance(ball, list) or len(ball) != n_moments or any(b not in YES_NO for b in ball):
+        raise LabelError(f"ball must be {n_moments} answers out of {YES_NO}")
+    el = d.get("elapsed_s")
+    if isinstance(el, bool) or not isinstance(el, (int, float)) or not 0 <= el <= MAX_ELAPSED_S:
+        raise LabelError("elapsed_s must be seconds between 0 and 3600")
+    return {
+        "jumps": sorted(float(j) for j in jumps),
+        "team": _choice(d, "team", YES_NO, required=True),
+        "bounds": _choice(d, "bounds", BOUNDS, required=True),
+        "ball": list(ball),
+        "elapsed_s": float(el),
+    }
