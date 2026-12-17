@@ -51,7 +51,7 @@ def keypoint_calibration(
         for k, c in zip(kpts, confs, strict=True)
     ]
     seg = cut_segments(frames["cut"].to_numpy(float), cut_threshold)
-    sm = smooth_homographies(raw, image_size, seg, window=smooth_window, max_gap=max_gap)
+    sm = smooth_homographies(raw, image_size, seg, spec=spec, window=smooth_window, max_gap=max_gap)
     out = frames.copy()
     H_col, how = [], []
     fb = None if fallback is None else list(fallback)
@@ -70,8 +70,10 @@ def keypoint_calibration(
     return out
 
 
-def reproject_dets(dets: pd.DataFrame, frames: pd.DataFrame) -> pd.DataFrame:
-    """Recompute court x, y of the cached people detections (feet = box bottom-center) with
+def reproject_dets(
+    dets: pd.DataFrame, frames: pd.DataFrame, foot_raise: float = 0.0
+) -> pd.DataFrame:
+    """Recompute court x, y of the cached people detections (`feet_points` of the box) with
     each frame's `H` (court -> image, flat); NaN where the frame has none. Balls stay NaN."""
     out = dets.copy()
     out["x"], out["y"] = np.nan, np.nan
@@ -82,7 +84,8 @@ def reproject_dets(dets: pd.DataFrame, frames: pd.DataFrame) -> pd.DataFrame:
         if h is None:
             continue
         H = np.asarray(h, float).reshape(3, 3)
-        xy = to_court(H, feet_points(out.loc[idx, ["x0", "y0", "x1", "y1"]].to_numpy(float)))
+        boxes = out.loc[idx, ["x0", "y0", "x1", "y1"]].to_numpy(float)
+        xy = to_court(H, feet_points(boxes, foot_raise))
         out.loc[idx, "x"] = xy[:, 0]
         out.loc[idx, "y"] = xy[:, 1]
     return out

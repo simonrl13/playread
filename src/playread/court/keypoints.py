@@ -17,6 +17,7 @@ Homographies here map court meters -> image pixels (as in `court.homography`).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import combinations
 
 import cv2
 import numpy as np
@@ -103,6 +104,22 @@ def _well_spread(court_pts: np.ndarray, min_area_m2: float) -> bool:
     return float(cv2.contourArea(hull)) >= min_area_m2
 
 
+def _triangle_area(p: np.ndarray) -> float:
+    (ax, ay), (bx, by) = p[1] - p[0], p[2] - p[0]
+    return abs(ax * by - ay * bx) / 2
+
+
+def _in_general_position(court_pts: np.ndarray, min_triangle_m2: float) -> bool:
+    """Do 4 of the points form a proper quadrilateral (no 3 of them nearly in line)? Without
+    that a homography is undetermined, however small its residual: at mid-court the half-court
+    line gives 3 points in line and one more point is not enough."""
+    tri = {t: _triangle_area(court_pts[list(t)]) for t in combinations(range(len(court_pts)), 3)}
+    return any(
+        all(tri[t] >= min_triangle_m2 for t in combinations(q, 3))
+        for q in combinations(range(len(court_pts)), 4)
+    )
+
+
 def fit_keypoint_homography(
     kpts: np.ndarray,
     spec: CourtSpec,
@@ -112,6 +129,7 @@ def fit_keypoint_homography(
     ransac_px: float = 10.0,
     min_inliers: int = 4,
     min_area_m2: float = 4.0,
+    min_triangle_m2: float = 1.0,
     names: tuple[str | None, ...] = ROBOFLOW_COURT_33,
     image_size: tuple[int, int] | None = None,
 ) -> FrameHomography:
@@ -120,8 +138,11 @@ def fit_keypoint_homography(
     `kpts`: (K, 2) image coords, NaN (or conf < min_conf) = not seen. Points with no court
     position on `spec` are ignored. RANSAC with `ransac_px`; the fit is rejected (H=None) with
     fewer than `min_inliers` inliers or when the inliers span less than `min_area_m2` of
-    court (collinear points, e.g. only the baseline). With `image_size` (width, height), fits
-    that are not a possible main-camera view (`plausible_view`) are rejected too."""
+    court (collinear points, e.g. only the baseline), when no 4 inliers are in general position
+    (some triangle of them under `min_triangle_m2`), or when the refit misses its own inliers
+    by more than `ransac_px`. With `image_size` (width, height), fits
+    that are not a possible main-camera view (`plausible_view`, probed at the middle of the
+    inlier points: the image center can be off the court) are rejected too."""
     kpts = np.asarray(kpts, float).reshape(-1, 2)
     court = keypoint_court_positions(spec, names)
     ok = np.isfinite(kpts).all(1) & np.isfinite(court).all(1)
@@ -137,10 +158,16 @@ def fit_keypoint_homography(
     inl = mask.ravel().astype(bool)
     if inl.sum() < min_inliers or not _well_spread(court_pts[inl], min_area_m2):
         return FrameHomography(None, n, int(inl.sum()), float("nan"))
-    if image_size is not None and not plausible_view(H, image_size, spec):
+    if not _in_general_position(court_pts[inl], min_triangle_m2):
+        return FrameHomography(None, n, int(inl.sum()), float("nan"))
+    probe = tuple(np.median(img_pts[inl], axis=0))
+    if image_size is not None and not plausible_view(H, image_size, spec, probe_px=probe):
         return FrameHomography(None, n, int(inl.sum()), float("nan"))
     err = np.linalg.norm(project(H, court_pts[inl]) - img_pts[inl], axis=1)
-    return FrameHomography(H, n, int(inl.sum()), float(np.sqrt(np.mean(err**2))))
+    rmse = float(np.sqrt(np.mean(err**2)))
+    if not rmse <= ransac_px:
+        return FrameHomography(None, n, int(inl.sum()), rmse)
+    return FrameHomography(H, n, int(inl.sum()), rmse)
 
 
 def plausible_view(
@@ -204,69 +231,56 @@ def smooth_homographies(
     image_size: tuple[int, int],
     segment: np.ndarray | None = None,
     *,
+    spec: CourtSpec,
     window: int = 5,
     max_gap: int = 5,
     ref_half_size_m: float = 4.0,
+    ref_height: float = 0.75,
 ) -> list[np.ndarray | None]:
     """Temporal smoothing of per-frame court -> image homographies.
 
-    Each H is represented by the image positions of 4 court reference points (a square of
-    side 2 * `ref_half_size_m` around the segment's median court position of the image
-    center; `image_size` = (width, height)); those positions get a centered running median
-    over `window` frames, gaps of up to `max_gap` frames are linearly interpolated, and H is
-    refit from the 4 smoothed correspondences. Smoothing never crosses a `segment` boundary
-    (camera cuts)."""
+    Each frame has its own 4 court reference points: a square of side 2 * `ref_half_size_m`
+    around what the camera looks at (the court position of the image point at half the width
+    and `ref_height` of the height; `image_size` = (width, height)), kept inside the court so
+    it stays in view during pans and when the camera is framed high. The points are projected
+    with the homographies of the centered `window`, the median image positions are taken and H
+    is refit from them. Gaps of up to `max_gap` frames are first filled by linear interpolation
+    between their two ends. Nothing crosses a `segment` boundary (camera cuts)."""
     n = len(Hs)
     seg = np.zeros(n, int) if segment is None else np.asarray(segment)
+    filled = list(Hs)
+    known = [i for i in range(n) if Hs[i] is not None]
+    refs = {i: _ref_square(Hs[i], image_size, spec, ref_half_size_m, ref_height) for i in known}
+    for a, b in zip(known[:-1], known[1:], strict=False):
+        if seg[a] != seg[b] or not 0 < b - a - 1 <= max_gap:
+            continue
+        pa, pb = project(Hs[a], refs[a]), project(Hs[b], refs[a])
+        for i in range(a + 1, b):
+            w = (i - a) / (b - a)
+            filled[i], refs[i] = _h_from_square(refs[a], pa + w * (pb - pa)), refs[a]
     out: list[np.ndarray | None] = [None] * n
-    for s in np.unique(seg):
-        idx = np.flatnonzero(seg == s)
-        known = [i for i in idx if Hs[i] is not None]
-        if not known:
+    half = window // 2
+    for i in range(n):
+        if filled[i] is None:
             continue
-        # reference square around where the camera looks, on the court
-        mid = np.array([[image_size[0] / 2, image_size[1] / 2]])
-        centers = np.vstack([image_to_court(Hs[i], mid) for i in known])
-        cx, cy = np.median(centers, axis=0)
-        r = ref_half_size_m
-        ref = np.array([[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]])
-        tracks = np.full((len(idx), 8), np.nan)
-        for j, i in enumerate(idx):
-            if Hs[i] is not None:
-                tracks[j] = project(Hs[i], ref).ravel()
-        tracks = _interp_gaps(tracks, max_gap)
-        sm = _running_median(tracks, window)
-        for j, i in enumerate(idx):
-            if np.isfinite(sm[j]).all():
-                out[i] = cv2.getPerspectiveTransform(
-                    ref.astype(np.float32), sm[j].reshape(4, 2).astype(np.float32)
-                )
+        near = [
+            project(filled[j], refs[i])
+            for j in range(max(0, i - half), min(n, i + half + 1))
+            if seg[j] == seg[i] and filled[j] is not None
+        ]
+        out[i] = _h_from_square(refs[i], np.median(near, axis=0))
     return out
 
 
-def _interp_gaps(a: np.ndarray, max_gap: int) -> np.ndarray:
-    """Linear interpolation of NaN runs of at most `max_gap` rows between known rows."""
-    a = a.copy()
-    known = np.flatnonzero(np.isfinite(a).all(1))
-    for k0, k1 in zip(known[:-1], known[1:], strict=False):
-        gap = k1 - k0 - 1
-        if 0 < gap <= max_gap:
-            t = (np.arange(1, gap + 1) / (gap + 1))[:, None]
-            a[k0 + 1 : k1] = a[k0] + t * (a[k1] - a[k0])
-    return a
+def _ref_square(H, image_size, spec: CourtSpec, r: float, height: float) -> np.ndarray:
+    look = image_to_court(H, np.array([[image_size[0] / 2, image_size[1] * height]]))[0]
+    lim = np.array([spec.half_length - r, spec.half_width - r])
+    cx, cy = np.clip(look, -lim, lim)
+    return np.array([[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]])
 
 
-def _running_median(a: np.ndarray, window: int) -> np.ndarray:
-    """Centered running median over rows, ignoring NaN rows; rows that are NaN stay NaN."""
-    h = window // 2
-    out = np.full_like(a, np.nan)
-    for j in range(len(a)):
-        if not np.isfinite(a[j]).all():
-            continue
-        blk = a[max(0, j - h) : j + h + 1]
-        blk = blk[np.isfinite(blk).all(1)]
-        out[j] = np.median(blk, axis=0)
-    return out
+def _h_from_square(ref: np.ndarray, img: np.ndarray) -> np.ndarray:
+    return cv2.getPerspectiveTransform(ref.astype(np.float32), img.astype(np.float32))
 
 
 def court_agreement_m(H_a: np.ndarray, H_b: np.ndarray, img_pts: np.ndarray) -> np.ndarray:

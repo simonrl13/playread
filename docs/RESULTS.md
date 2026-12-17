@@ -15,9 +15,71 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Team clustering | % correct | – | labeled crops | | |
 | Court keypoints `court_kp_v1` → homography — **public NBA test split, not NBB** | court error of the labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.098 m** / 0.114 / 0.148 m; 98.3% of frames < 0.5 m; fit 99.1% (115/116); label floor (homography from the labels themselves) 0.048 m; PCK@5 px 0.80 at 576 px | basketball-court-detection-2 v22 `test` (116 frames, NBA courts), never used for any choice | 2026-12-15 | c873fc9 |
 | Court keypoints `court_kp_g1_snap_long` → homography — **NBB, one arena only** | court error of the hand-labelled points under the predicted homography: per-frame median, then median / mean / p90 over frames; fit rate | **0.23 m** / 0.25 / 0.38 m; 21/21 frames < 0.5 m; fit 21/21; label floor 0.10 m (`court_kp_v1`: fit 8/21, 0.72 m on those; camera tracker: 0.44 m, 12/21 < 0.5 m) | g1 (Arena Unifacisa), 21 hand-labelled test frames, minutes apart from the training frames but the **same game and arena** | 2026-12-16 | a3000c7 |
+| Player position (box → court), g1 — **one arena only** | distance between the pipeline's position and the point between the player's feet (body-pose ankles on the hand-labelled court): median / p90 | **0.66 m** (95% CI 0.56–0.73) / 1.01 m; with the free-throw correction (`--foot-raise 0.055`) 0.30 m (0.27–0.37) / 0.64 m; camera tracker, no correction: 0.87 / 2.06 m | 124 players (of 177 on court) in 21 g1 test frames; not hand labels (see note) | 2026-12-17 | b101251 |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+- 2026-12-17, **g1 re-mapped with the new court model, position error, first spacing numbers.**
+  Detections and tracker ids are those of the 12-14 run. One game, one arena.
+
+  **1. Re-map gate** (`scripts/compare_mappings.py`, thresholds in `configs/remap_gate.yaml`
+  set before scoring): at least 95% of live frames with a court, and positions no jumpier.
+  Passed. Compared on the same 164,648 person-steps of 0.1 s:
+
+  | court mapping | live frames with a court | wobble median / p95 | steps faster than 10 m/s |
+  |---|---|---|---|
+  | camera tracker (`full_r1`) | 96.9% | 0.200 / 1.44 m | 8.3% |
+  | **court model (`full_kp2`)** | **96.6%** | **0.186 / 1.12 m** | **5.7%** |
+  | same, no smoothing over time | 96.6% | 0.198 / 1.23 m | 6.4% |
+
+  Wobble = change of step between neighbouring frames, so it also contains box noise, track
+  switches and real acceleration. The first attempt crashed on unusable fits, which led to
+  three fixes: the view check and the smoothing no longer assume that the image center is on the court
+  (false in g1's high framing), and fits from points that don't determine a court (the
+  half-court line plus one) are rejected. The 12-16 court scores are unchanged by this
+  (0.23 m on g1, 0.087 m on the public test split).
+
+  **2. Position error at the feet** (`scripts/foot_error.py`). Reference: midpoint of the
+  ankles from a body-pose model (`yolo26m-pose`, not trained by us), lowered to the floor and
+  mapped with the hand-labelled court points. Median error 0.66 m. The court accounts for
+  0.20 m; the rest is the foot point: the bottom of the box is systematically nearer the
+  camera than the feet (median 0.59 m).
+  Check with a known answer (`scripts/free_throw_check.py`): free-throw shooters stand on the
+  rim line. Over 10 trips to the line (33 frames, picked by looking at the pictures) the
+  pipeline puts them 0.40 m too near the camera (sd 0.17 m), and 0.40 m behind the line.
+  The correction raises the foot point by 5.5% of the box height, a value taken from those
+  free throws only: 0.66 → 0.30 m on the 21 test frames. The gate still passes with it
+  (wobble 0.189 / 1.12 m, 5.7%).
+  Limits: the ankle height above the floor is calibrated on the same free throws as the
+  correction, so the 0.30 m is not fully independent; with other plausible ankle heights the
+  uncorrected error is 0.55–0.74 m. Players with hidden ankles (30%) are not measured. The
+  correction depends on the camera height, so another arena needs its own.
+
+  **3. Spacing** (`plays/spacing.py`, `scripts/spacing.py`): mean distance between the five
+  attackers, median per attack, then median over attacks (95% bootstrap interval):
+
+  | team | attacks | usable time | spacing | area of the five |
+  |---|---|---|---|---|
+  | Unifacisa | 37 | 111 s | 7.7 m (7.2–7.9) | 52 m² (44–57) |
+  | Brasília | 21 | 43 s | 7.7 m (7.1–8.2) | 51 m² (44–60) |
+
+  No clear difference between the teams. Descriptive, not an accuracy number. The same code
+  on an NBA tracking game (0021500492) gives 7.6 and 7.4 m, so the size is plausible.
+  Limits: (1) only moments with exactly five tracked players per team count: 153 s of 2215 s
+  tracked (7%), so this is a sample, possibly of the less crowded moments. (2) In 24 randomly
+  drawn moments checked by eye (by Claude, not hand labels), 17 had exactly the right five
+  attackers; the others had a missing, wrong or doubled player. Putting such errors into 29%
+  of the NBA moments lowers the median by 0.2 m (one moment changes by about 0.7 m, so single
+  plays are not reliable). (3) Distances between two players are off by 0.24 m (median,
+  21 test frames, before the correction).
+  (4) Who attacks comes from the basket each team attacks per half; the detected ball holder
+  agrees in only 66% of moments (83% on the NBA game).
+
+  **Team labels were the weak point.** With one team vote per track, 11% of detections were in
+  a track whose local jersey color said otherwise (tracks jump between opponents). Tracks
+  are now cut where the color changes for good (`team_split_window` in `configs/cv_track.yaml`):
+  settled-side moments with five against five went from 1702 to 2387. Tracks are shorter in exchange (median
+  5.6 s instead of 7.2 s after stitching).
 - 2026-12-16, **court keypoints fine-tuned on automatic g1 labels: final scores.** Training
   labels are the camera homography snapped to the floor paint on 112 kp-g1 train frames, with
   no hand correction. Every run starts from `court_kp_v1` and trains on the public train split

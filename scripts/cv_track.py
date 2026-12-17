@@ -123,6 +123,7 @@ def main() -> None:
         overlays=tuple(tuple(b) for b in base.camera.ignore_boxes),
         frame_size=video_size(a.video),
         segments=from_dict(SegmentConfig, run_yaml.get("segments") or {}),
+        team_split_window=int(run_yaml.get("team_split_window", 0)),
     )
     if a.trackers:
         cfg.trackers = {k: v for k, v in cfg.trackers.items() if k in a.trackers.split(",")}

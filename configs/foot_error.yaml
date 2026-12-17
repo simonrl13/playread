@@ -1,0 +1,14 @@
+# Position error at players' feet (scripts/foot_error.py, scripts/free_throw_check.py).
+min_iou: 0.5          # pose person <-> detected player box
+min_ankle_conf: 0.5   # both ankles
+# The pose model marks the ankle joint, which is above the floor. Its height as a share of the
+# player's box height, calibrated on g1's free-throw shooters, who stand on the rim line
+# (scripts/free_throw_check.py: 0.055 puts them 0.08 m too far, 0.08 puts them 0.10 m too near;
+# 10 trips). The report also gives the result at both ends of the range.
+ankle_height: 0.066
+ankle_height_range: [0.055, 0.08]
+# Correction of the player position (opt-in: scripts/kp_calibrate.py --foot-raise): raise the foot
+# point above the box bottom by this share of the box height. From the same free throws: box
+# bottoms are 0.40 m too near the camera, and 0.025 of box height moves a shooter 0.18 m.
+foot_raise: 0.055
+court_margin: 0.5     # m, players this far outside the lines still count

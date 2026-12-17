@@ -95,9 +95,11 @@ riskiest part). Baseline without training: see `docs/PHASE2_BASELINE.md`.
       different) → fine-tune on the round-1 NBB keypoint labels, then measure on held-out NBB
       frames. `scripts/kp_calibrate.py` re-calibrates a cached run (g2 done, RESULTS notes).
       Status 2026-12-16: fine-tuned on 112 automatically labelled g1 frames: 0.23 m median
-      court error, fit on 21/21 hand-labelled g1 test frames. One arena only. Next: re-map the
-      g1 tracks, then test a second arena (README, "Next step").
+      court error, fit on 21/21 hand-labelled g1 test frames. One arena only.
+      Status 2026-12-17: g1 re-mapped (96.6% of live frames, less jumpy). Next: second arena.
 - [ ] Projection: feet point of each box → court coords → TrackingFrame (`source="cv"`)
+      Status 2026-12-17: position error at the feet 0.66 m median, 0.30 m with the opt-in
+      `--foot-raise` correction (g1 only). First output on it: spacing (`plays/spacing.py`).
 - [ ] Jersey OCR (stretch): only if ID switches make the plays layer unusable.
 
 **Done when:** a 2-minute NBB clip → TrackingFrame → the Phase 0 animator shows a plausible

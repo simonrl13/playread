@@ -1,0 +1,8 @@
+# Gate for replacing one court mapping with another on the same detections and tracker ids
+# (scripts/compare_mappings.py). Written before the g1 re-map was scored.
+min_court_share: 0.95   # share of live (clock-running) processed frames with a court mapping
+court_margin: 1.0       # m; a player counts if either mapping has them on the court + margin
+max_speed: 10.0         # m/s; a step faster than this is a jump (nobody runs that fast)
+track_column: trk_botsort
+# "No jumpier" = on the same person-steps, the new mapping is not higher on any of:
+# median and 95th percentile of the frame-to-frame wobble, and the share of jumps.

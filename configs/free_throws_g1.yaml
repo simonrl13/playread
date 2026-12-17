@@ -1,0 +1,15 @@
+# Free-throw shooters in g1: the one place where a player's true position is known without
+# labels. Video frame numbers, one list per trip to the line. Picked by looking at the picture
+# (shooter set at the line with the ball, feet visible), not by the computed position.
+# Used by scripts/free_throw_check.py.
+trips:
+  - [61438, 61483]
+  - [63763, 64078, 64212, 64347]
+  - [102988, 103078, 103123, 103212]
+  - [114160, 114340]
+  - [155114, 155159, 155203]
+  - [156254]
+  - [229048, 229093, 229138, 229183, 229228, 229273]
+  - [231028, 231118, 231388, 231478, 231568]
+  - [234839, 234973, 235378]
+  - [238139, 238813, 238948]
