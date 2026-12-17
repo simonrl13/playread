@@ -45,6 +45,8 @@ measured so far (2026-12-17):
 | Player position on the court (box → feet) | median error **0.66 m** (p90 1.01 m); 0.30 m with a correction learned from free throws | 124 players in the same 21 frames, against a body-pose model on the hand-labelled court. **One arena only** |
 | PBP → tracking shot alignment | median abs. error 1.3 ft, 86.9% within 3 ft | 160 shots, 1 SportVU game |
 | Player / ball detector (`det_r1`) | mAP50 player 0.95, referee 0.81, rim 1.00, ball 0.61 (only 5 ball boxes) | 20 NBB validation frames (one arena unseen in training); biased towards the baseline, see RESULTS |
+| Possessions from shot clock, score and side of the court | points add up to the final score (73–59); in 61 of 64 score changes the team found attacking is the one that scored | one NBB broadcast, **one arena**; start and end times not checked by hand yet |
+| Possessions tracked well enough to read the play | **12 of 60**; the goal was 30. Knowing who has the ball is the main blocker | same broadcast, one team's half-court possessions |
 | Game clock OCR (scorebug) | clock-running time found: 96% / 99% of 40 min (after the 12-14 correction); reads within 0.5 s of a 1 s/s countdown (p95) | 2 NBB broadcasts; self-consistency, not hand labels |
 
 Not measured yet (waiting for hand labels): coverage classifier accuracy, screen / PnR
@@ -67,8 +69,9 @@ team average, not for judging a single play. Details and limits: [docs/RESULTS.m
 
 ## Next steps
 1. **Playbook from video (one arena).** Reconstruct the plays Unifacisa runs in one game and show
-   them top-down with the play's name and key moments (docs/ROADMAP.md, Phase 2c). First come
-   player ids that last a whole possession, the ball holder and the possessions themselves.
+   them top-down with the play's name and key moments (docs/ROADMAP.md, Phase 2c). Possessions,
+   player ids and the ball holder are built, but too few possessions are good enough yet (12 of
+   the 30 needed); finding the ball more often comes first.
 2. **Find all ten players more often.** Only 7% of the tracked time has exactly five against
    five. Better team labels and fewer missed or doubled players would help spacing and
    pick-and-roll alike.
