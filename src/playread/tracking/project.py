@@ -12,9 +12,12 @@ from playread.court.spec import CourtSpec
 from playread.data.schema import BALL, COLUMN_NAMES, coerce
 
 
-def feet_points(boxes: np.ndarray) -> np.ndarray:
+def feet_points(boxes: np.ndarray, foot_raise: float = 0.0) -> np.ndarray:
+    """Bottom-center of each box, raised by `foot_raise` x the box height: the box ends at the
+    nearest shoe, below the point between the feet (measured in docs/RESULTS.md)."""
     boxes = np.asarray(boxes, float).reshape(-1, 4)
-    return np.c_[(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 3]]
+    up = foot_raise * (boxes[:, 3] - boxes[:, 1])
+    return np.c_[(boxes[:, 0] + boxes[:, 2]) / 2, boxes[:, 3] - up]
 
 
 def to_court(H_court_to_img: np.ndarray, img_pts: np.ndarray) -> np.ndarray:

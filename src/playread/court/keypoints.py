@@ -17,6 +17,7 @@ Homographies here map court meters -> image pixels (as in `court.homography`).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import combinations
 
 import cv2
 import numpy as np
@@ -103,6 +104,22 @@ def _well_spread(court_pts: np.ndarray, min_area_m2: float) -> bool:
     return float(cv2.contourArea(hull)) >= min_area_m2
 
 
+def _triangle_area(p: np.ndarray) -> float:
+    (ax, ay), (bx, by) = p[1] - p[0], p[2] - p[0]
+    return abs(ax * by - ay * bx) / 2
+
+
+def _in_general_position(court_pts: np.ndarray, min_triangle_m2: float) -> bool:
+    """Do 4 of the points form a proper quadrilateral (no 3 of them nearly in line)? Without
+    that a homography is undetermined, however small its residual: at mid-court the half-court
+    line gives 3 points in line and one more point is not enough."""
+    tri = {t: _triangle_area(court_pts[list(t)]) for t in combinations(range(len(court_pts)), 3)}
+    return any(
+        all(tri[t] >= min_triangle_m2 for t in combinations(q, 3))
+        for q in combinations(range(len(court_pts)), 4)
+    )
+
+
 def fit_keypoint_homography(
     kpts: np.ndarray,
     spec: CourtSpec,
@@ -112,6 +129,7 @@ def fit_keypoint_homography(
     ransac_px: float = 10.0,
     min_inliers: int = 4,
     min_area_m2: float = 4.0,
+    min_triangle_m2: float = 1.0,
     names: tuple[str | None, ...] = ROBOFLOW_COURT_33,
     image_size: tuple[int, int] | None = None,
 ) -> FrameHomography:
@@ -120,7 +138,9 @@ def fit_keypoint_homography(
     `kpts`: (K, 2) image coords, NaN (or conf < min_conf) = not seen. Points with no court
     position on `spec` are ignored. RANSAC with `ransac_px`; the fit is rejected (H=None) with
     fewer than `min_inliers` inliers or when the inliers span less than `min_area_m2` of
-    court (collinear points, e.g. only the baseline). With `image_size` (width, height), fits
+    court (collinear points, e.g. only the baseline), when no 4 inliers are in general position
+    (some triangle of them under `min_triangle_m2`), or when the refit misses its own inliers
+    by more than `ransac_px`. With `image_size` (width, height), fits
     that are not a possible main-camera view (`plausible_view`, probed at the middle of the
     inlier points: the image center can be off the court) are rejected too."""
     kpts = np.asarray(kpts, float).reshape(-1, 2)
@@ -138,11 +158,16 @@ def fit_keypoint_homography(
     inl = mask.ravel().astype(bool)
     if inl.sum() < min_inliers or not _well_spread(court_pts[inl], min_area_m2):
         return FrameHomography(None, n, int(inl.sum()), float("nan"))
+    if not _in_general_position(court_pts[inl], min_triangle_m2):
+        return FrameHomography(None, n, int(inl.sum()), float("nan"))
     probe = tuple(np.median(img_pts[inl], axis=0))
     if image_size is not None and not plausible_view(H, image_size, spec, probe_px=probe):
         return FrameHomography(None, n, int(inl.sum()), float("nan"))
     err = np.linalg.norm(project(H, court_pts[inl]) - img_pts[inl], axis=1)
-    return FrameHomography(H, n, int(inl.sum()), float(np.sqrt(np.mean(err**2))))
+    rmse = float(np.sqrt(np.mean(err**2)))
+    if not rmse <= ransac_px:
+        return FrameHomography(None, n, int(inl.sum()), rmse)
+    return FrameHomography(H, n, int(inl.sum()), rmse)
 
 
 def plausible_view(

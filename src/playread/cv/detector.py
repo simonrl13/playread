@@ -121,6 +121,26 @@ class UltralyticsKeypoints:
         return kp.xy[best].astype(float), conf[best].astype(float)
 
 
+class UltralyticsPersonPose:
+    """COCO body-pose weights (17 joints). Used only to check where players' feet are,
+    independently of the player detector (scripts/foot_error.py)."""
+
+    L_ANKLE, R_ANKLE = 15, 16
+
+    def __init__(self, weights: str | Path, conf: float = 0.25, imgsz: int = 1280):
+        from ultralytics import YOLO  # noqa: PLC0415
+
+        self._model, self._conf, self._imgsz = YOLO(str(weights)), conf, imgsz
+
+    def ankles(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """-> (N, 4) person boxes, (N, 2, 2) left / right ankle pixels, (N, 2) confidences."""
+        r = self._model.predict(frame, imgsz=self._imgsz, conf=self._conf, verbose=False)[0]
+        if len(r.boxes) == 0:
+            return np.empty((0, 4)), np.empty((0, 2, 2)), np.empty((0, 2))
+        k = r.keypoints.data.cpu().numpy()[:, [self.L_ANKLE, self.R_ANKLE]]
+        return r.boxes.xyxy.cpu().numpy().astype(float), k[..., :2].astype(float), k[..., 2]
+
+
 # Our detection classes, in the order used for every dataset we write (YOLO class ids).
 DET_CLASSES = (PLAYER, BALL, REFEREE, RIM)
 DET_MAP = dict(enumerate(DET_CLASSES))

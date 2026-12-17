@@ -217,3 +217,16 @@ def test_fit_accepts_a_camera_framed_high():
     mirror = k.copy()
     mirror[:, 0] = img[0] - mirror[:, 0]
     assert fit_keypoint_homography(mirror, FIBA, image_size=img).H is None
+
+
+def test_fit_fails_when_only_the_half_court_line_and_one_point_are_seen():
+    k = visible_kpts(camera_H())
+    keep = {"mid_far", "center", "mid_near", "left_ft_center"}
+    for i, n in enumerate(ROBOFLOW_COURT_33):
+        if n not in keep:
+            k[i] = np.nan
+    assert np.isfinite(k).all(1).sum() == 4
+    assert fit_keypoint_homography(k, FIBA).H is None
+    i = ROBOFLOW_COURT_33.index("left_ft_far")
+    k[i] = visible_kpts(camera_H())[i]
+    assert fit_keypoint_homography(k, FIBA).H is not None

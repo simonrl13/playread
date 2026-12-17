@@ -80,6 +80,7 @@ def main() -> None:
     ap.add_argument("--cut-threshold", type=float, default=0.5)
     ap.add_argument("--keypoints", type=Path, help="saved keypoints.npz: skip the model")
     ap.add_argument("--smooth-window", type=int, default=5, help="frames; 1 = no smoothing")
+    ap.add_argument("--foot-raise", type=float, default=0.0, help="see configs/foot_error.yaml")
     ap.add_argument("--fallback", action="store_true")
     a = ap.parse_args()
     spec = get_spec(a.spec)
@@ -95,6 +96,10 @@ def main() -> None:
         cap.release()
     else:
         kpts, confs, size = run_model(a.video, a.weights, frames["frame"].tolist())
+    dst = a.out / "cache"
+    dst.mkdir(parents=True, exist_ok=True)
+    # first, so that a later failure doesn't cost another GPU pass
+    np.savez_compressed(dst / "keypoints.npz", kpts=np.array(kpts), conf=np.array(confs))
     out_frames = keypoint_calibration(
         frames,
         kpts,
@@ -106,17 +111,19 @@ def main() -> None:
         smooth_window=a.smooth_window,
         fallback=frames["H"] if a.fallback else None,
     )
-    out_dets = reproject_dets(dets, out_frames)
-    dst = a.out / "cache"
-    dst.mkdir(parents=True, exist_ok=True)
+    out_dets = reproject_dets(dets, out_frames, a.foot_raise)
     out_frames.to_parquet(dst / "frames.parquet")
     out_dets.to_parquet(dst / "dets.parquet")
     for name in ("scoreboard.npy", "thumbs.npy"):
         shutil.copy2(a.cache / name, dst / name)
     meta = json.loads((a.cache / "meta.json").read_text())
-    meta |= {"calibration": "keypoints", "weights": str(a.weights), "fallback": a.fallback}
+    meta |= {
+        "calibration": "keypoints",
+        "weights": str(a.weights),
+        "fallback": a.fallback,
+        "foot_raise": a.foot_raise,
+    }
     (dst / "meta.json").write_text(json.dumps(meta))
-    np.savez_compressed(dst / "keypoints.npz", kpts=np.array(kpts), conf=np.array(confs))
     summary = {
         "frames": len(out_frames),
         "how": out_frames["how"].value_counts().to_dict(),
