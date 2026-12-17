@@ -32,7 +32,8 @@ Keep this file updated whenever a dependency, data source, secret or external se
   otherwise for cloud tools.
   Four full broadcasts (2 train, 2 test games) are stored under `data/raw/video/`.
 - **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` and the pose base
-  `models/yolo26m-pose.pt` (added 2026-12-15, release v8.4.0, for the court-keypoint model)
+  `models/yolo26m-pose.pt` (added 2026-12-15, release v8.4.0, for the court-keypoint model;
+  since 2026-12-17 also used as it is, on local frames, to locate players' feet)
   come from the official ultralytics GitHub release (`github.com/ultralytics/assets`), AGPL-3.0
   like ultralytics itself; weights we train go to `models/runs/`.
   `models/` is gitignored.
@@ -105,6 +106,7 @@ Much of this repo is written with Claude Code. Before merging:
 - Game footage is owned by the league/broadcasters (NBB audiovisual rights are held by
   Sportradar). Use it for analysis and short demo clips only; never commit or redistribute
   full games.
+- Published pictures (`docs/assets/`) are drawn from computed positions only: no broadcast frames.
 - Tracking data is linked to identifiable athletes. If this becomes a product for clubs:
   LGPD (Brazil) / GDPR (EU) apply — data processing agreement with the club, store only what's
   needed, delete on request, no sharing between clubs.

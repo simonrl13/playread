@@ -1,0 +1,8 @@
+# Spacing of the five attackers in settled half-court offense (plays/spacing.py).
+# On video, players are missed or put in the wrong team, so a moment only counts when both
+# teams show exactly five players: a wrong team label breaks both counts.
+players_per_team: 5
+settle_s: 3.0        # skip this long after all ten are in the same half (fast breaks)
+max_gap_s: 2.0       # the same team attacking again within this gap = same attack
+min_attack_s: 1.0    # seconds of usable moments an attack needs to be counted
+min_separation_m: 0.3  # two teammates closer than this = one player tracked twice
