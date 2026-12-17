@@ -68,6 +68,7 @@ def draw(img, f, players, held: str | None, state: str, phase: str) -> None:
             cv2.fillPoly(img, [tri], (0, 140, 255), cv2.LINE_AA)
     text(img, phase, (24, 40), 0.9)
     ball = {"held": f"ball: {held}", "air": "ball: in the air", "unknown": "ball: not known"}
+    ball["other"] = "ball: not with a tracked attacker"
     if phase == "POSSESSION":
         text(img, ball[state], (24, 76), 0.8, (0, 180, 255))
 
@@ -137,7 +138,7 @@ def cmd_render(a) -> None:
             cap, fps, p, parts, g, h, out / f"{key}.mp4", (a.width, a.width * 9 // 16), a.margin
         )
         # moments to ask about: drawn from all moments where the program says it knows
-        known = h[(h["state"] != "unknown") & h["frame"].isin(at)]
+        known = h[h["state"].isin(["held", "air"]) & h["frame"].isin(at)]
         m = known.iloc[np.sort(rng.permutation(len(known))[: a.moments])]
         moments = [
             dict(

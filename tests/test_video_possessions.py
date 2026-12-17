@@ -6,6 +6,7 @@ import pytest
 
 from playread.config import load_config
 from playread.cv.appearance import jersey_reading
+from playread.cv.hidden_feet import feet_from_head, height_factor
 from playread.cv.overlay import overlay_flags
 from playread.cv.possessions import VideoPossessionConfig, gate_summary
 from playread.cv.scorebug import clean_score, digit_glyphs, read_number
@@ -205,6 +206,46 @@ def test_holder_bridges_short_gaps_and_follows_a_pass():
 
 def test_holder_is_unknown_without_a_ball():
     assert (_holder_scene([])["state"] == "unknown").all()
+
+
+def test_ball_at_somebody_else_is_not_a_pass():
+    fr = pd.DataFrame({"frame": range(0, 60, 3), "t": np.arange(20) / 10})
+    box = dict(y0=100, x1=140, y1=220)
+    boxes = pd.DataFrame([dict(frame=f, player="A:A", x0=100, **box) for f in fr["frame"]])
+    other = pd.DataFrame([dict(frame=f, x0=400, y0=100, x1=440, y1=220) for f in fr["frame"]])
+    ball = pd.DataFrame(
+        [dict(frame=f, conf=0.6, x0=415, y0=150, x1=425, y1=160) for f in fr["frame"]]
+    )
+    cfg = BallPathConfig()
+    assert (holder_table(boxes, ball, fr, cfg)["state"] == "air").all()
+    assert (holder_table(boxes, ball, fr, cfg, other)["state"] == "other").all()
+
+
+def test_hidden_feet_from_the_head():
+    # camera 10 m up and 20 m away, looking at the court center; people 1.9 m tall
+    f, cam = 1000.0, np.array([0.0, -20.0, 10.0])
+    fwd = -cam / np.linalg.norm(cam)
+    right, up = np.array([1.0, 0, 0]), np.cross([1.0, 0, 0], fwd)
+    R = np.stack([right, -up, fwd])
+    K = np.array([[f, 0, 640], [0, f, 360], [0, 0, 1]])
+
+    def see(p):
+        q = K @ R @ (np.asarray(p, float) - cam)
+        return q[:2] / q[2]
+
+    P = K @ R
+    h_img = np.column_stack([P[:, 0], P[:, 1], -P @ cam])  # court (x, y, 1) -> image
+    spots = np.array([[-5, 3], [0, 0], [4, -4], [6, 5], [2, -6.0]])
+    boxes = []
+    for x, y in spots:
+        foot, head = see([x, y, 0]), see([x, y, 1.9])
+        boxes.append([foot[0] - 20, head[1], foot[0] + 20, foot[1]])
+    boxes = np.array(boxes)
+    inv = np.repeat(np.linalg.inv(h_img)[None], len(spots), 0)
+    k = height_factor(inv, boxes)
+    cut = boxes.copy()
+    cut[:, 3] -= 40  # feet hidden
+    assert np.linalg.norm(feet_from_head(inv, cut, k) - spots, axis=1).max() < 0.5
 
 
 def test_forward_backward_gives_probabilities():

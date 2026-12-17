@@ -33,6 +33,7 @@ BOX = ["x0", "y0", "x1", "y1"]
 class VideoPossessionConfig:
     team_split_window: int = 7  # frames: jersey votes that cut a track at a team change
     feet_only: bool = True  # keep players cut by the side of the picture
+    foot_raise: float = 0.055  # foot point of the tracking run (configs/foot_error.yaml)
     clock: ClockPossessionConfig = field(default_factory=ClockPossessionConfig)
     lineup: LineupConfig = field(default_factory=LineupConfig)
     repair: RepairConfig = field(default_factory=RepairConfig)
@@ -72,9 +73,11 @@ def track_possessions(
     balls: pd.DataFrame,
     poss: pd.DataFrame,
     frames: pd.DataFrame,
+    people: pd.DataFrame,
     cfg: VideoPossessionConfig,
 ) -> dict[str, pd.DataFrame]:
-    """players: output of cv.run.assemble_players; balls: frame, conf, box; frames: every
+    """players: output of cv.run.assemble_players; balls: frame, conf, box; people: frame, box
+    of every person detected, players included; frames: every
     processed frame (frame, t). -> lineups (seen players, with boxes), repaired (gaps filled,
     smoothed), holders (frame, state, player, p) and usable (one row per possession)."""
     q = players.assign(
@@ -88,9 +91,12 @@ def track_possessions(
         fr = frames.loc[(frames["t"] >= a) & (frames["t"] < b), ["frame", "t"]]
         off = g[g["team_id"] == by_id["offense"][pid]]
         key = dict(possession_id=pid, part=part)
-        holders.append(
-            holder_table(off[["frame", "player", *BOX]], balls, fr, cfg.ball).assign(**key)
+        mine = off[["frame", "player", *BOX]]
+        w = people[people["frame"].isin(fr["frame"])].merge(
+            mine[["frame", *BOX]], how="left", indicator=True
         )
+        others = w[w["_merge"] == "left_only"]
+        holders.append(holder_table(mine, balls, fr, cfg.ball, others).assign(**key))
         repaired.append(repair_players(g, cfg.repair).assign(**key))
     rep = pd.concat(repaired, ignore_index=True)
     hold = pd.concat([h for h in holders if len(h)], ignore_index=True)

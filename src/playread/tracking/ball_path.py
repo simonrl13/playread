@@ -2,7 +2,8 @@
 
 The ball is hidden behind bodies in a large share of broadcast frames, so single frames can't
 answer. Here one live stretch of a possession is a hidden Markov model: the state is the
-attacker holding the ball, or "loose" (pass, shot, rebound). Ball candidates of every
+attacker holding the ball, somebody else (a defender, a referee, an attacker who isn't
+tracked), or "loose" (pass, shot, rebound). Ball candidates of every
 confidence vote for the player whose box they lie in; possession changes hands rarely.
 Forward-backward gives the probability of each state per moment; the holder is only "known"
 where one state is clearly more probable than all others.
@@ -23,6 +24,7 @@ class BallPathConfig:
     conf_gain: float = 6.0  # evidence of a candidate = conf_gain * confidence (log odds)
     correlated: float = 0.5  # neighbouring frames repeat each other's evidence
     loose_in_box: float = 1.5  # log penalty: a loose ball that happens to lie in a box
+    other_in_box: float = 1.5  # log penalty: in an attacker's box, but somebody else has it
     pad_x: float = 0.25  # player box widened by this share of its width on each side
     top: float = -0.15  # ball from this far above the box (share of its height) ...
     bottom: float = 1.02  # ... to this far down
@@ -32,28 +34,37 @@ class BallPathConfig:
     known_p: float = 0.8  # probability needed to call the holder known
 
 
-def evidence(boxes: np.ndarray, balls: np.ndarray, cfg: BallPathConfig) -> np.ndarray:
-    """Log likelihood of one moment for each player, then "loose". boxes: (n, 4), NaN where
-    the player isn't visible; balls: (m, 5) conf, x0, y0, x1, y1."""
-    n = len(boxes)
-    out = np.zeros(n + 1)
-    if not len(balls):
-        return out
-    c = balls[:, 0]
+def _inside(boxes: np.ndarray, balls: np.ndarray, cfg: BallPathConfig) -> np.ndarray:
+    """(balls, boxes) True where the ball's center lies in the widened player box."""
     bx, by = (balls[:, 1] + balls[:, 3]) / 2, (balls[:, 2] + balls[:, 4]) / 2
     x0, y0, x1, y1 = boxes.T
     w, h = x1 - x0, y1 - y0
     with np.errstate(invalid="ignore"):
-        inside = (
+        return (
             (bx[:, None] >= x0 - cfg.pad_x * w)
             & (bx[:, None] <= x1 + cfg.pad_x * w)
             & (by[:, None] >= y0 + cfg.top * h)
             & (by[:, None] <= y0 + cfg.bottom * h)
         )
-    gain = cfg.correlated * cfg.conf_gain * c
-    out[:n] = np.where(inside, gain[:, None], 0).max(axis=0)
-    free = ~inside.any(axis=1)
-    out[n] = max(
+
+
+def evidence(
+    boxes: np.ndarray, balls: np.ndarray, others: np.ndarray, cfg: BallPathConfig
+) -> np.ndarray:
+    """Log likelihood of one moment for each player, then "somebody else", then "loose".
+    boxes: (n, 4), NaN where the player isn't visible; balls: (m, 5) conf, x0, y0, x1, y1;
+    others: (k, 4) boxes of all other people in the picture."""
+    n = len(boxes)
+    out = np.zeros(n + 2)
+    if not len(balls):
+        return out
+    gain = cfg.correlated * cfg.conf_gain * balls[:, 0]
+    mine = _inside(boxes, balls, cfg)
+    out[:n] = np.where(mine, gain[:, None], 0).max(axis=0, initial=0)
+    theirs = _inside(others, balls, cfg).any(axis=1)
+    out[n] = np.where(theirs, gain - cfg.other_in_box * mine.any(axis=1), 0).max(initial=0)
+    free = ~mine.any(axis=1) & ~theirs
+    out[n + 1] = max(
         np.where(free, gain, 0).max(), np.where(~free, gain - cfg.loose_in_box, 0).max(), 0.0
     )
     return out
@@ -83,12 +94,16 @@ def forward_backward(ev: np.ndarray, dt: float, cfg: BallPathConfig) -> np.ndarr
 
 
 def holder_table(
-    boxes: pd.DataFrame, balls: pd.DataFrame, frames: pd.DataFrame, cfg: BallPathConfig
+    boxes: pd.DataFrame,
+    balls: pd.DataFrame,
+    frames: pd.DataFrame,
+    cfg: BallPathConfig,
+    others: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """One live stretch, attackers only. boxes: frame, player, x0..y1; balls: frame, conf,
-    x0..y1 on any video frames; frames: the tracked frames (frame, t). Each ball candidate
-    counts for the nearest tracked frame. -> frame, t, state ('held' / 'air' / 'unknown'),
-    player, p."""
+    x0..y1 on any video frames; others: frame, x0..y1 of everybody else on the tracked frames;
+    frames: the tracked frames (frame, t). Each ball candidate counts for the nearest tracked
+    frame. -> frame, t, state ('held' / 'other' / 'air' / 'unknown'), player, p."""
     fr = frames.sort_values("frame")
     f, t = fr["frame"].to_numpy(), fr["t"].to_numpy(float)
     players = sorted(boxes["player"].unique())
@@ -109,12 +124,17 @@ def holder_table(
         j = np.where(np.abs(f[j - 1] - bf) <= np.abs(f[np.minimum(j, len(f) - 1)] - bf), j - 1, j)
     else:
         j = np.zeros(len(bf), int)
-    ev = np.stack([evidence(grid[k], bv[j == k], cfg) for k in range(len(f))])
+    rest = {}
+    if others is not None:
+        rest = {k: g[["x0", "y0", "x1", "y1"]].to_numpy(float) for k, g in others.groupby("frame")}
+    none = np.empty((0, 4))
+    ev = np.stack([evidence(grid[k], bv[j == k], rest.get(f[k], none), cfg) for k in range(len(f))])
     dt = float(np.median(np.diff(t))) if len(t) > 1 else 0.1
     p = forward_backward(ev, dt, cfg)
     best = p.argmax(axis=1)
     top = p[np.arange(len(f)), best]
     known = top >= cfg.known_p
-    state = np.where(~known, "unknown", np.where(best == len(players), "air", "held"))
+    n = len(players)
+    state = np.select([~known, best == n + 1, best == n], ["unknown", "air", "other"], "held")
     who = [players[i] if s == "held" else None for i, s in zip(best, state, strict=True)]
     return pd.DataFrame({"frame": f, "t": t, "state": state, "player": who, "p": top})

@@ -49,7 +49,7 @@ def cmd_read(a) -> None:
 
 
 def load_players(run: Path, jersey_dir: Path, cfg: VideoPossessionConfig):
-    """-> (players with track ids and teams, all processed frames)."""
+    """-> (players with track ids and teams, all processed frames, boxes of all people)."""
     cache = run / "cache"
     frames = pd.read_parquet(cache / "frames.parquet")
     dets = pd.read_parquet(cache / "dets.parquet")
@@ -75,8 +75,10 @@ def load_players(run: Path, jersey_dir: Path, cfg: VideoPossessionConfig):
         do_stitch=True,
         jersey=jersey,
         feet_only=cfg.feet_only,
+        foot_raise=cfg.foot_raise,
     )
-    return q, frames[["frame", "t"]]
+    people = dets.loc[dets["cls"] != "ball", ["frame", "x0", "y0", "x1", "y1"]]
+    return q, frames[["frame", "t"]], people
 
 
 def cmd_build(a) -> None:
@@ -89,9 +91,9 @@ def cmd_build(a) -> None:
     team_of = tf.drop_duplicates("entity_id").set_index("entity_id")["team_id"]
     attacks = attack_table(tf, h.assign(team_id=h["holder"].map(team_of)))
     poss, events = build_possessions(reads, tf, runs, attacks, SCORE_TEAMS, cfg.clock)
-    players, frames = load_players(a.dir / "full_kp3", a.dir / "appearance", cfg)
+    players, frames, people = load_players(a.dir / "full_kp3", a.dir / "appearance", cfg)
     balls = pd.read_parquet(a.balls)
-    res = track_possessions(players, balls, poss, frames, cfg)
+    res = track_possessions(players, balls, poss, frames, people, cfg)
 
     out = a.dir / "possessions"
     out.mkdir(exist_ok=True)
@@ -106,7 +108,7 @@ def cmd_build(a) -> None:
     for known in (0.8, 0.65, 0.5):
         if known != cfg.ball.known_p:
             c = replace(cfg, ball=replace(cfg.ball, known_p=known))
-            u = track_possessions(players, balls, poss, frames, c)["usable"]
+            u = track_possessions(players, balls, poss, frames, people, c)["usable"]
         g = u[u["half_court"]]
         for share in (0.8, 0.7, 0.6):
             ok = (g["attackers_ok"] >= share) & (g["ball_ok"] >= share)

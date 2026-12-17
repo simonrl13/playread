@@ -20,6 +20,7 @@ import supervision as sv
 from playread.court.spec import CourtSpec
 from playread.cv.camera import CameraTracker, lk_motion
 from playread.cv.detector import BALL, PLAYER, REFEREE, Detector, UltralyticsTracker
+from playread.cv.hidden_feet import feet_from_head, height_factor, stack_h
 from playread.cv.overlay import overlay_flags, scale_boxes
 from playread.cv.segments import (
     SegmentConfig,
@@ -344,11 +345,14 @@ def assemble_players(
     do_stitch: bool,
     jersey: pd.DataFrame | None = None,
     feet_only: bool = False,
+    foot_raise: float | None = None,
 ) -> pd.DataFrame:
     """Detections of the two teams on the court, with a track id (`stitched_id`), a team per
     track (`team_vote`), court position and box. Referees, off-court people and replay
     segments are dropped. `jersey`: readings of `cv.appearance` by detection row (visible,
-    white, black), used instead of the whole-torso colour. `feet_only`: see overlay_flags."""
+    white, black), used instead of the whole-torso colour. `feet_only`: see overlay_flags.
+    `foot_raise`: if given, hidden feet are estimated from the head (cv/hidden_feet.py) with
+    this foot point, and those rows are flagged `feet_est`."""
     seg_of = pd.Series(seg, index=frames["frame"].to_numpy())
     people = dets[dets["cls"] != BALL].copy()
     people["seg_id"] = people["frame"].map(seg_of).fillna(-1).astype(int)
@@ -379,7 +383,15 @@ def assemble_players(
         people[["x0", "y0", "x1", "y1"]].to_numpy(float), ov, cfg.frame_size, feet_only=feet_only
     )
     people = people[~inside].copy()
-    people.loc[trunc[~inside], ["x", "y"]] = np.nan
+    hidden = trunc[~inside]
+    people["feet_est"] = hidden
+    people.loc[hidden, ["x", "y"]] = np.nan
+    if foot_raise is not None and hidden.any():
+        seen = ~hidden & people["x"].notna().to_numpy()
+        boxes = people[["x0", "y0", "x1", "y1"]].to_numpy(float)
+        k = height_factor(stack_h(frames, people.loc[seen, "frame"]), boxes[seen])
+        h = stack_h(frames, people.loc[hidden, "frame"])
+        people.loc[hidden, ["x", "y"]] = feet_from_head(h, boxes[hidden], k, foot_raise)
     # one team / class per entity by vote
     votes = people.groupby("stitched_id")["team"].agg(lambda s: int(s.mode().iloc[0]))
     people["team_vote"] = people["stitched_id"].map(votes)

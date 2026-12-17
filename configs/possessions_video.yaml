@@ -2,6 +2,7 @@
 # One arena: chosen on game g1. Dataclass docs: cv/possessions.py and tracking/*.py.
 team_split_window: 7     # frames; 7 and 11 compared on g1 itself
 feet_only: true
+foot_raise: 0.055        # must equal the tracking run's (configs/foot_error.yaml)
 clock:
   reset_min: 24
   side_x_m: 2.0

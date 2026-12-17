@@ -28,8 +28,8 @@ def usable_table(
     cfg: UsableConfig,
 ) -> pd.DataFrame:
     """lineups: possession_id, player, team_id, frame, t, x (tracking.lineup). holders:
-    frame, state ('held' / 'air' / 'unknown'), player (who holds it). frames: every processed
-    frame (frame, t), so moments without any tracking count as missing. `poss` needs
+    frame, state ('held' / 'air' / 'other' / 'unknown'), player (who holds it). frames: every
+    processed frame (frame, t), so moments without any tracking count as missing. `poss` needs
     possession_id, offense, side, parts. -> per possession: settled_s, attackers_ok,
     ball_ok (shares of settled time), attackers (mean), usable."""
     fr = frames.sort_values("t")

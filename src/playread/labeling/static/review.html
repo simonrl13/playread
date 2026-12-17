@@ -40,7 +40,7 @@ const YNU = [["y", "Yes", "yes"], ["n", "No", "no"], ["u", "Can't tell", "unclea
 function buildSteps(c) {
   return [
     { kind: "watch",
-      q: "Watch. Press J each time a letter jumps to a different player.",
+      q: "Watch. Press J each time a letter jumps to a different player (not at a \"clock was stopped\" cut).",
       keys: [["j", "Letter jumped", "jump"], ["Enter", "Done watching", "done"]] },
     { kind: "team", q: "Is the WHITE team attacking in this possession?", keys: YNU },
     { kind: "bounds", q: "Do START and END come at the right moments (within about 2 s)?",
