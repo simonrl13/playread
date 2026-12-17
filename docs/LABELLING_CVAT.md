@@ -207,3 +207,20 @@ and lists frames to look at again:
 
 Fix those frames in CVAT and export again; the train/val split (every 5th 4-minute block of
 video is val) does not change between exports.
+
+## 6. Second-arena test (task `kp-g2-test`, 15 frames, no pre-labels)
+
+Task 11: 15 game-view frames from g2 (Mogi x Unifacisa, Mogi's arena), all four quarters, at
+least 60 s apart and at least 10 s from any g2 frame of an earlier task (some of those were
+pre-labelled). Every frame is a test frame: none is used for training or tuning. Rules are
+those of section 5, with two differences on this floor:
+- **Rule 8 does not apply.** The key is outlined in white, and its free-throw corners
+  (`*_ft_far`, `*_ft_near`) are where the white lines meet. The blue disc is the free-throw
+  circle; its edge farthest from the basket is `*_ft_circle_top`.
+- **Two parallel lines run along each sideline.** The inner one is the straight part of the
+  3-point line, the outer one the sideline. Corners are on the outer one.
+
+```powershell
+uv run --no-sync python scripts/kp_label_export.py kp-g2-test --all-val `
+    --images data/interim/labelling/kp_g2_test/images --out data/interim/datasets/nbb_kp_g2_test
+```
