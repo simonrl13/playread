@@ -126,7 +126,7 @@ def test_smoothing_reduces_jitter_and_respects_cuts():
         jitter[:2, 2] = rng.normal(0, 0.15, 2)  # ~15 cm of court jitter per frame
         noisy.append(H @ jitter)
     raw_err = np.mean([np.abs(project(h, probe) - truth).mean() for h in noisy])
-    sm = smooth_homographies(noisy, img, window=7)
+    sm = smooth_homographies(noisy, img, spec=FIBA, window=7)
     sm_err = np.mean([np.abs(project(h, probe) - truth).mean() for h in sm[3:-3]])
     assert sm_err < 0.6 * raw_err
 
@@ -134,7 +134,7 @@ def test_smoothing_reduces_jitter_and_respects_cuts():
     other = camera_H(img=img) @ np.array([[1, 0, 6.0], [0, 1, 0], [0, 0, 1]])
     seq = [H] * 5 + [other] * 5
     seg = np.array([0] * 5 + [1] * 5)
-    out = smooth_homographies(seq, img, seg, window=5)
+    out = smooth_homographies(seq, img, seg, spec=FIBA, window=5)
     assert np.abs(project(out[4], probe) - truth).max() < 1e-3
 
 
@@ -142,7 +142,7 @@ def test_smoothing_fills_short_gaps_only():
     img = (1280, 720)
     H = camera_H(img=img)
     seq = [H, H, None, None, H, None, None, None, None, None, None, H]
-    out = smooth_homographies(seq, img, window=3, max_gap=3)
+    out = smooth_homographies(seq, img, spec=FIBA, window=3, max_gap=3)
     assert out[2] is not None and out[3] is not None
     assert all(out[i] is None for i in range(5, 11))
 
@@ -185,3 +185,35 @@ def test_plausible_view_rejects_mirrored_and_off_court_fits():
     assert not plausible_view(high, img, FIBA)
     assert plausible_view(high, img, FIBA, probe_px=(img[0] / 2, 0.8 * img[1]))
     assert not plausible_view(high @ mirror_x, img, FIBA, probe_px=(img[0] / 2, 0.8 * img[1]))
+
+
+def test_smoothing_follows_a_pan_across_the_court():
+    """The reference points move with the camera, so a steady pan is neither lagged nor bent."""
+    img = (1280, 720)
+    seq = [
+        camera_H(img=img) @ np.array([[1, 0, dx], [0, 1, 0], [0, 0, 1]])
+        for dx in np.linspace(6, -6, 25)
+    ]
+    gap = [None if i in (10, 11) else h for i, h in enumerate(seq)]
+    out = smooth_homographies(gap, img, spec=FIBA, window=5, max_gap=3)
+    look = np.array([[640.0, 600.0], [300.0, 500.0]])
+    for h, o in list(zip(seq, out, strict=True))[2:-2]:
+        assert np.abs(image_to_court(o, look) - image_to_court(h, look)).max() < 0.1
+
+
+def test_fit_accepts_a_camera_framed_high():
+    """Stands in the upper half of the picture: the image center is off the court (g1)."""
+    img = (1280, 720)
+    L, W = FIBA.half_length, FIBA.half_width
+    court = np.float32([[-L, -W], [L, -W], [L, W], [-L, W]])
+    H = cv2.getPerspectiveTransform(
+        court, np.float32([[-600, 1000], [1500, 1000], [1100, 450], [100, 450]])
+    )
+    pos = keypoint_court_positions(FIBA)
+    k = np.full((33, 2), np.nan)
+    ok = np.isfinite(pos).all(1)
+    k[ok] = project(H, pos[ok])
+    assert fit_keypoint_homography(k, FIBA, image_size=img).H is not None
+    mirror = k.copy()
+    mirror[:, 0] = img[0] - mirror[:, 0]
+    assert fit_keypoint_homography(mirror, FIBA, image_size=img).H is None

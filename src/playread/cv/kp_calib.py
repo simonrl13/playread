@@ -51,7 +51,7 @@ def keypoint_calibration(
         for k, c in zip(kpts, confs, strict=True)
     ]
     seg = cut_segments(frames["cut"].to_numpy(float), cut_threshold)
-    sm = smooth_homographies(raw, image_size, seg, window=smooth_window, max_gap=max_gap)
+    sm = smooth_homographies(raw, image_size, seg, spec=spec, window=smooth_window, max_gap=max_gap)
     out = frames.copy()
     H_col, how = [], []
     fb = None if fallback is None else list(fallback)
