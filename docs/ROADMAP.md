@@ -126,7 +126,33 @@ clips as the candidate source instead.
 **Done when:** candidate recall ≥ 90% on the g2 3P ground truth at a confirmation cost Simon
 accepts (target ≤ 15 min per game), all numbers in RESULTS.md.
 
-## Phase 3 — NBB opponent report (week 4–5)
+## Phase 2c — Playbook from video (approved 2026-12-17, comes before Phase 3)
+Reconstruct the plays Unifacisa runs in g1 and show them top-down, with the play's name and key
+moments appearing as they happen. **One arena** (say so in every output) unless the Mogi court
+test supports adding g2. Rules and automatic labels first; Simon only watches clips (half speed,
+one key per answer, resumable), never places points. Names are standard basketball names, not
+the team's own calls.
+- [ ] **M1 tracking:** player ids that last a possession, ball holder. First damage clean SportVU
+      tracking until the play detectors break, to get a measured target. Metric: id jumps per
+      possession, ball-holder accuracy (30 clips, Simon), usable possessions (at least 4
+      attackers tracked and ball holder known for at least 80% of the time).
+      **Gate: at least 30 usable Unifacisa half-court possessions**, else stop and report.
+- [ ] **M2 possessions:** start, end, attacking team, points, from the shot clock and score on
+      the scorebug plus the basket attacked. Metric: points add up to the final score; number of
+      possessions vs the official box score; boundaries checked in the M1 clips.
+- [ ] **Stop: Simon's go/no-go on M1 + M2.**
+- [ ] **M3 building blocks:** screens, pick-and-rolls, handoffs, cuts, isolations. Metric:
+      precision / recall within 1 s on 40 hand-tapped possessions (20 tune, 20 test).
+- [ ] **M4 play names** from formation + order of actions: Horns, Spain pick-and-roll, high
+      pick-and-roll, side pick-and-roll, pick-and-pop, handoff action, floppy / off-ball screens,
+      post-up, isolation, give-and-go / cut, 5-out motion, other, can't tell. Metric: agreement
+      on the 20 test possessions vs always guessing the most common name.
+- [ ] **M5 animation:** name, key moments, passes and outcome on a top-down court; guessed
+      positions drawn as guesses; no footage. Metric: share of shown labels that are right.
+
+**Done when:** a named, animated set of plays from g1 exists, with every number in RESULTS.md.
+
+## Phase 3 — NBB opponent report (after Phase 2c; the mid-January date may slip)
 - [ ] Pick Unifacisa's next opponent; collect their last 3–4 games (NBB YouTube, personal use)
 - [ ] Run pipeline → PnR candidates → confirm → coverage per opponent
 - [ ] Hand-check a sample of 30 PnRs → report real accuracy on NBB footage
@@ -146,6 +172,6 @@ accepts (target ≤ 15 min per game), all numbers in RESULTS.md.
 - Use club's own wide-angle footage instead of broadcast
 - Use Synergy play-type tags/timestamps as weak labels (if the club shares access); Synergy PnR
   clips as the candidate source for confirmation (Phase 2b)
-- Set recognition (Horns, Spain PnR, Floppy…) via trajectory clustering (DTW)
+- Set recognition across games via trajectory clustering (DTW); one game first, Phase 2c
 - Swap detector to a permissive license before any commercial use (see CLAUDE.md)
 - Simple web app: upload games → report
