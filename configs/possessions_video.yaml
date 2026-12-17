@@ -1,0 +1,41 @@
+# Possessions, player ids and ball holder on video (scripts/video_possessions.py).
+# One arena: chosen on game g1. Dataclass docs: cv/possessions.py and tracking/*.py.
+team_split_window: 7     # frames; 7 and 11 compared on g1 itself
+feet_only: true
+clock:
+  reset_min: 24
+  side_x_m: 2.0
+  flip_s: 2.0
+  cross_s: 4.0
+  min_s: 2.0
+  score_lag_s: 7.0       # the score graphic is late; measured on g1
+  score_slack_s: 2.0
+lineup:
+  players: 5
+  max_gap_s: 10.0
+  base_radius_m: 1.5     # a fragment may restart this far away after no time ...
+  speed_m_s: 3.0         # ... plus this much per second missing ...
+  max_radius_m: 9.0      # ... up to this
+  max_overlap_s: 1.5
+  link_s: 1.0            # costs are in seconds of tracked time
+  open_s: 1.5            # one more id costs more than a normal link
+  sprint_m_s: 6.0
+  elimination_s: 2.0
+  duplicate_m: 0.7
+  duplicate_share: 0.7
+  min_fragment_s: 0.3
+  split_gap_s: 0.35
+repair:
+  max_fill_s: 2.0
+  smooth_s: 0.3
+  max_fill_speed: 6.0
+ball:
+  conf_gain: 6.0
+  release_per_s: 0.35
+  loose_s: 0.7
+  known_p: 0.8
+usable:                  # the gate agreed with Simon: do not tune
+  min_attackers: 4
+  min_share: 0.8
+  min_settled_s: 5.0
+  front_x_m: 2.0
