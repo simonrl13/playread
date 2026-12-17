@@ -1,0 +1,17 @@
+# Ball round (scripts/ball_round.py, playread.cv.ball_labels). One arena: game g1.
+# The game is split in halves; each half is scored by the model trained on the other one.
+chain:
+  anchor_conf: 0.5
+  weak_px: 10.0
+  weak_gap: 8
+dataset:                 # frames per half
+  weak: 1000             # balls the detector nearly missed
+  anchor: 450
+  confusing: 250         # certain ball plus a strong candidate elsewhere
+  confusing_conf: 0.2
+  min_step: 3            # frames between two picked frames
+  val_share: 0.12        # of the stretches, from the same half
+train:
+  epochs: 8
+  imgsz: 1280
+  batch: 2               # 1280 px does not fit 8 GB with 4

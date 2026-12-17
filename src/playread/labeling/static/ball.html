@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>playread — is it the ball?</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; background: #111; color: #eee; text-align: center; }
+  header { padding: 8px 16px; background: #222; display: flex; gap: 22px; }
+  img { height: min(72vh, 720px); margin-top: 10px; background: #000; }
+  #q { font-size: 22px; margin: 10px; }
+  button { font-size: 18px; padding: 9px 22px; margin: 0 6px; cursor: pointer;
+    background: #333; color: #eee; border: 1px solid #555; border-radius: 5px; }
+  button b { color: #90caf9; margin-right: 6px; }
+  .muted { color: #aaa; font-size: 14px; } #err { color: #ff8a80; }
+</style>
+</head>
+<body>
+<header><b>Is it the ball? (one arena)</b><span id="progress"></span><span id="left" class="muted"></span></header>
+<img id="pic" alt="">
+<div id="q">Is the ball inside the circle?</div>
+<div id="answers">
+  <button data-v="yes"><b>Y</b>Yes</button><button data-v="no"><b>N</b>No</button>
+  <button data-v="unclear"><b>U</b>Can't tell</button>
+</div>
+<p class="muted">Yes also when only part of the ball shows. Z: back to the last picture.
+  Every answer is saved at once; close the page any time.</p>
+<div id="err"></div>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const api = (p, o = {}) =>
+  fetch(p, { ...o, headers: { "X-Token": token, "Content-Type": "application/json" } });
+const $ = id => document.getElementById(id), cache = new Map(), done = [];
+let items = [], cur = null, t0 = 0, busy = false, sumS = 0, n = 0;
+
+function load(key) {
+  if (!cache.has(key)) cache.set(key, api(`/api/picture?key=${encodeURIComponent(key)}`)
+    .then(r => { if (!r.ok) throw new Error("picture not found"); return r.blob(); })
+    .then(b => URL.createObjectURL(b)));
+  return cache.get(key);
+}
+async function show(item) {
+  cur = item;
+  const k = items.filter(i => i.labeled).length;
+  $("progress").textContent = `${k} of ${items.length} done`;
+  if (n) $("left").textContent = `about ${Math.ceil(sumS / n * (items.length - k) / 60)} min left`;
+  if (!cur) {
+    $("pic").style.display = $("answers").style.display = "none";
+    $("q").textContent = "All done. Thank you, you can close this page."; return;
+  }
+  $("pic").src = await load(cur.key);
+  t0 = performance.now();
+  items.filter(i => !i.labeled).slice(0, 6).forEach(i => load(i.key).catch(() => {}));
+}
+async function answer(v) {
+  if (!cur || busy) return;
+  busy = true;
+  const s = Math.min((performance.now() - t0) / 1000, 3600);
+  try {
+    const r = await api("/api/label", { method: "POST",
+      body: JSON.stringify({ key: cur.key, labels: { ball: v, elapsed_s: s } }) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    cur.labeled = true; done.push(cur); sumS += Math.min(s, 20); n++; $("err").textContent = "";
+    await show(items.find(i => !i.labeled));
+  } catch (e) { $("err").textContent = `Not saved: ${e.message}. Press the key again.`; }
+  finally { busy = false; }
+}
+document.querySelectorAll("button").forEach(b => b.onclick = () => { b.blur(); answer(b.dataset.v); });
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const v = { y: "yes", n: "no", u: "unclear" }[e.key.toLowerCase()];
+  if (v) answer(v);
+  else if (e.key.toLowerCase() === "z" && done.length && !busy) {
+    const i = done.pop(); i.labeled = false;
+    $("pic").style.display = $("answers").style.display = ""; $("q").textContent = "Is the ball inside the circle?";
+    show(i);
+  }
+});
+(async () => {
+  const r = await api("/api/items");
+  if (!r.ok) { $("q").textContent = "Open the full link printed in the terminal."; return; }
+  items = await r.json(); show(items.find(i => !i.labeled));
+})();
+</script>
+</body>
+</html>
