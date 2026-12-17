@@ -11,7 +11,8 @@ Writes, under --out:
 - qa.csv: per frame, labelled points, fit residuals, points off the fit, plausibility.
 Frames without a skeleton (not labelled yet) are left out. Frames flagged by the check are
 exported too: look at qa.csv and fix them in CVAT, then export again.
-The split comes from video time (configs/kp_labelling.yaml), so re-exports keep it stable.
+The split comes from video time (configs/kp_labelling.yaml), so re-exports keep it stable;
+--all-val puts every frame in valid/ (tasks made of test frames only, such as kp-g2-test).
 Images are read from the local folder they were uploaded from; nothing is downloaded.
 """
 
@@ -50,6 +51,7 @@ def main() -> None:
     ap.add_argument("task")
     ap.add_argument("--images", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--all-val", action="store_true", help="every frame is a test frame")
     ap.add_argument("--config", default="kp_labelling")
     a = ap.parse_args()
     cfg = load_yaml(a.config)
@@ -86,7 +88,7 @@ def main() -> None:
         h, w = img.shape[:2]
         q = label_qa(pts, FIBA, (w, h), ex["residual_px"], ex["min_points"], ex["border_px"])
         t_s = float(re.search(r"_t(\d+)_", name).group(1))
-        split = split_of(t_s, sp["block_s"], sp["val_every"])
+        split = "val" if a.all_val else split_of(t_s, sp["block_s"], sp["val_every"])
         status = "too_few_points" if q.n_points < ex["min_points"] else ("ok" if q.ok else "check")
         qa_rows.append(
             {

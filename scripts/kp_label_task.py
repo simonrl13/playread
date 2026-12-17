@@ -10,6 +10,9 @@ Frames come from the run's cache (live play only), inside its game-view segments
 evenly over the game. No homography fit is used to choose them, so views the current models
 map badly are not left out. Writes images/ (names
 "<prefix>_t<sec>_f<frame>.jpg") and manifest.csv. Settings: configs/kp_labelling.yaml.
+--test makes a task of test frames only: settings from test_sampling, one job, subset
+Validation. --skip leaves out frames rejected after looking at them (name a frame number);
+the next nearest candidate at least min_gap_s away is taken instead.
 --dry-run writes the frames but does not touch CVAT. An existing task is never modified.
 """
 
@@ -39,10 +42,12 @@ def main() -> None:
     ap.add_argument("--task", required=True)
     ap.add_argument("--prefix", required=True)
     ap.add_argument("--config", default="kp_labelling")
+    ap.add_argument("--test", action="store_true", help="test frames only (test_sampling)")
+    ap.add_argument("--skip", type=int, nargs="*", default=[], help="frames rejected by eye")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     cfg = load_yaml(a.config)
-    s = cfg["sampling"]
+    s = cfg["test_sampling" if a.test else "sampling"]
 
     c = pid = None
     if not a.dry_run:  # fail before extracting anything if the task already exists
@@ -64,6 +69,8 @@ def main() -> None:
     frames = pd.read_parquet(a.run / "cache" / "frames.parquet")
     keep = free_of_cuts(frames["t"], frames["cut"], s["cut_threshold"], s["cut_margin_s"])
     keep &= in_game_segments(frames["frame"], pd.read_csv(a.run / "segments.csv"))
+    for fr in a.skip:  # the rejected view lasts longer than one frame
+        keep &= (frames["t"] - fr / fps).abs() >= 2.0
     frames = frames[keep]
     frames = frames.sort_values("t").reset_index(drop=True)
 
@@ -96,7 +103,10 @@ def main() -> None:
     if a.dry_run:
         return
     paths = [img_dir / n for n in man["image"]]
-    tid = c.create_task(pid, a.task, paths, "Train", cfg["cvat"].get("segment_size"))
+    if a.test:
+        tid = c.create_task(pid, a.task, paths, "Validation")
+    else:
+        tid = c.create_task(pid, a.task, paths, "Train", cfg["cvat"].get("segment_size"))
     print(f"task {a.task} (id {tid}): {len(paths)} frames, no pre-labels")
     print(f"open: {c.url}/tasks/{tid}")
 

@@ -5,6 +5,12 @@ sampling:
   exclude_gap_s: 5.0     # and this far from frames already in another keypoint task of the game
   cut_threshold: 0.5     # cut score above which a frame starts a new camera shot
   cut_margin_s: 1.0      # skip frames this close to a cut (transition blur)
+test_sampling:           # kp_label_task.py --test: a whole task of test frames (kp-g2-test)
+  n: 15
+  min_gap_s: 60.0        # spread over the game
+  exclude_gap_s: 10.0    # away from g2 frames in earlier tasks (some were pre-labelled)
+  cut_threshold: 0.5
+  cut_margin_s: 1.0
 cvat:
   project: playread-nbb
   segment_size: 50       # frames per CVAT job (3 jobs for 150 frames)
