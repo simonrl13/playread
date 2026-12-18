@@ -32,7 +32,9 @@ Keep this file updated whenever a dependency, data source, secret or external se
   committed or uploaded. Derived clips, annotated videos and tracking go to `data/interim/cv/`
   (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides otherwise for cloud
   tools.
-  Four full broadcasts (2 train, 2 test games) are stored under `data/raw/video/`.
+  Six full broadcasts are stored under `data/raw/video/`: four from the first rounds (2 train,
+  2 test games) and two more Unifacisa home games from the club's channel (g5 `dtcHtzfk8Ms`,
+  g6 `3-JkZlh2mOY`, added 2026-12-18), plus one NBB condensed video.
 - **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` and the pose base
   `models/yolo26m-pose.pt` (added 2026-12-15, release v8.4.0, for the court-keypoint model;
   since 2026-12-17 also used as it is, on local frames, to locate players' feet)
@@ -109,7 +111,9 @@ Much of this repo is written with Claude Code. Before merging:
 
 ## Data, rights and privacy
 - **Derived footage on this machine:** scorebug crops (`clock/bug_crops.npz`), small player crops
-  (`appearance/`) and the review clips (`clip_review/*.mp4`), all under `data/interim/cv/<id>/`
+  (`appearance/`), the ball yes/no pictures (`ball_check/*.jpg`) and the review clips
+  (`clip_review/*.mp4`), all under `data/interim/cv/<id>/`; ball training sets under
+  `data/interim/datasets/`
   (gitignored). Same rules as the broadcasts: never committed, never uploaded.
 - **League site (lnb.com.br): no automated access.** Its robots.txt excludes AI crawlers. A few
   pages were fetched on 2026-12-17 before that was checked; the copies were deleted and nothing

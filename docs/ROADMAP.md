@@ -133,7 +133,7 @@ moments appearing as they happen. **One arena** (say so in every output) unless 
 test supports adding g2. Rules and automatic labels first; Simon only watches clips (half speed,
 one key per answer, resumable), never places points. Names are standard basketball names, not
 the team's own calls.
-- [ ] **M1 tracking (built 2026-12-17, gate not met: 12 of 60 usable, 30 needed):** player ids that last a possession, ball holder. First damage clean SportVU
+- [ ] **M1 tracking (gate met 2026-12-18 on three home games, one arena: 45 usable, 30 needed; g1 alone 20 of 60; ids and holders unchecked until the clip review):** player ids that last a possession, ball holder. First damage clean SportVU
       tracking until the play detectors break, to get a measured target. Metric: id jumps per
       possession, ball-holder accuracy (30 clips, Simon), usable possessions (at least 4
       attackers tracked and ball holder known for at least 80% of the time).
