@@ -8,6 +8,8 @@
     uv run --no-sync python scripts/ball_check.py review --dir data/interim/cv/<id> --game-id g1
     # 3. numbers, and the confirmed balls as training rows
     uv run --no-sync python scripts/ball_check.py score --dir data/interim/cv/<id> --game-id g1
+    # 4. a later model, judged with the same answers (its unasked spots are counted apart)
+    uv run --no-sync python scripts/ball_check.py rescore --dir ... --game-id g1 --source new=...
 
 Two kinds of picture, shuffled together, with nothing on screen telling them apart:
 - "eval": random live frames. For each frame, each source's most confident candidate is
@@ -29,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from playread.cv.ball_labels import BOX
-from playread.labeling.ball_check import eval_items, live_frames, scores, spaced_sample
+from playread.labeling.ball_check import eval_items, live_frames, rescore, scores, spaced_sample
 from playread.labeling.review import BallCheckApp, serve_review
 from playread.labeling.store import LabelStore
 
@@ -119,9 +121,21 @@ def cmd_score(a) -> None:
     print(f"{len(rows)} confirmed balls -> {out / 'answers_yes.parquet'}")
 
 
+def cmd_rescore(a) -> None:
+    out = a.dir / "ball_check"
+    items = json.loads((out / "items.json").read_text())
+    frames = json.loads((out / "eval_frames.json").read_text())
+    answers = LabelStore(a.game_id).latest(MODE)
+    res = {}
+    for s in a.source:
+        name, path = s.split("=", 1)
+        res[name] = rescore(items, frames, answers, pd.read_parquet(path))
+    print(json.dumps(res, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("cmd", choices=["render", "review", "score"])
+    ap.add_argument("cmd", choices=["render", "review", "score", "rescore"])
     ap.add_argument("--dir", type=Path)
     ap.add_argument("--video", type=Path)
     ap.add_argument("--source", action="append", default=[], help="name=candidates.parquet")
@@ -135,7 +149,8 @@ def main() -> None:
     ap.add_argument("--labeler", default="me")
     ap.add_argument("--port", type=int, default=8768)
     a = ap.parse_args()
-    {"render": cmd_render, "review": cmd_review, "score": cmd_score}[a.cmd](a)
+    cmds = {"render": cmd_render, "review": cmd_review, "score": cmd_score, "rescore": cmd_rescore}
+    cmds[a.cmd](a)
 
 
 if __name__ == "__main__":

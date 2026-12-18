@@ -10,6 +10,7 @@ import pandas as pd
 
 BOX = ["x0", "y0", "x1", "y1"]
 SAME_PX = 8.0  # two sources' spots closer than this are the same question
+THRESHOLDS = (0.05, 0.15, 0.3, 0.5)
 
 
 def live_frames(runs: pd.DataFrame, fps: float) -> pd.DataFrame:
@@ -63,7 +64,7 @@ def scores(
     items: list[dict],
     frames: list[int],
     answers: dict[str, dict],
-    thresholds=(0.05, 0.15, 0.3, 0.5),
+    thresholds=THRESHOLDS,
 ) -> dict:
     """Per source: share of the sampled eval frames (with or without a candidate) whose top
     candidate is a ball, above each threshold, and its precision among the answered ones."""
@@ -87,4 +88,42 @@ def scores(
         out[name] = row
     tr = [ans.get(i["key"]) for i in items if i["set"] == "train"]
     out["train"] = {k: tr.count(k) for k in ("yes", "no", "unclear")}
+    return out
+
+
+def rescore(
+    items: list[dict],
+    frames: list[int],
+    answers: dict[str, dict],
+    cands: pd.DataFrame,
+    thresholds=THRESHOLDS,
+) -> dict:
+    """A model that was not in the session, judged with the answers already given: its top
+    candidate in each eval frame takes the answer of an asked spot within SAME_PX in that
+    frame; one with no such spot is "unasked" (not counted as found, and reported)."""
+    ans = {k: r["labels"]["ball"] for k, r in answers.items()}
+    asked: dict[int, list[tuple[float, float, str | None]]] = {}
+    for i in items:
+        if i["set"] == "eval":
+            cx, cy = (i["x0"] + i["x1"]) / 2, (i["y0"] + i["y1"]) / 2
+            asked.setdefault(i["frame"], []).append((cx, cy, ans.get(i["key"])))
+    c = cands[cands["frame"].isin(frames)]
+    top = c.loc[c.groupby("frame")["conf"].idxmax()] if len(c) else c
+    mine = []
+    for r in top.itertuples():
+        cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
+        hit = [a for x, y, a in asked.get(r.frame, []) if np.hypot(x - cx, y - cy) <= SAME_PX]
+        mine.append((r.conf, hit[0] if hit else "unasked"))
+    out = {"eval_frames": len(frames)}
+    for t in thresholds:
+        m = [a for conf, a in mine if conf >= t and a is not None]
+        yes, no = m.count("yes"), m.count("no")
+        out[f"conf>={t}"] = dict(
+            found_share=round(yes / len(frames), 3) if frames else None,
+            precision=round(yes / (yes + no), 3) if yes + no else None,
+            yes=yes,
+            no=no,
+            unclear=m.count("unclear"),
+            unasked=m.count("unasked"),
+        )
     return out

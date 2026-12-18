@@ -4,6 +4,8 @@
         --video data/raw/video/<id>/full.mp4 --balls data/interim/cv/<id>/ball/det_r1.parquet \
         --name ball_a
     uv run --no-sync python scripts/ball_round.py train --name ball_a --base <weights>
+    # several games: one dataset per game, then one training set per half
+    uv run --no-sync python scripts/ball_round.py merge --name ball_c --parts ball_c_g1 ball_c_g5
     uv run --no-sync python scripts/ball_round.py infer --dir ... --video ... --name ball_a
 
 `dataset` writes data/interim/datasets/<name>_h1 and _h2 (frames stay on this machine).
@@ -133,6 +135,22 @@ def cmd_dataset(a, cfg) -> None:
     save_frames(a.video, want)
 
 
+def cmd_merge(a, cfg) -> None:
+    """One training set per half from several games' datasets (same half in every game), so
+    the cross-fitting holds across games: the half-1 model never sees a half-2 frame."""
+    for half in (1, 2):
+        roots = [(DATA / f"{p}_h{half}").resolve().as_posix() for p in a.parts]
+        for r in roots:
+            if not Path(r, "data.yaml").exists():
+                raise SystemExit(f"missing dataset {r}")
+        root = DATA / f"{a.name}_h{half}"
+        root.mkdir(parents=True, exist_ok=True)
+        tr = "\n".join(f"  - {r}/train/images" for r in roots)
+        va = "\n".join(f"  - {r}/valid/images" for r in roots)
+        (root / "data.yaml").write_text(f"train:\n{tr}\nval:\n{va}\nnames:\n  0: ball\n")
+        print(f"{root / 'data.yaml'}: {len(roots)} games", flush=True)
+
+
 def cmd_train(a, cfg) -> None:
     from playread.cv.detector import train_ultralytics  # noqa: PLC0415
 
@@ -163,16 +181,19 @@ def cmd_infer(a, cfg) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("cmd", choices=["dataset", "train", "infer"])
+    ap.add_argument("cmd", choices=["dataset", "merge", "train", "infer"])
     ap.add_argument("--dir", type=Path)
     ap.add_argument("--video")
     ap.add_argument("--balls", type=Path)
     ap.add_argument("--answers", type=Path, help="balls confirmed by hand (kind = yes)")
     ap.add_argument("--name", required=True)
     ap.add_argument("--base", default="models/runs/det_r1/weights/best.pt")
+    ap.add_argument("--parts", nargs="+", help="merge: dataset names, one per game")
+    ap.add_argument("--config", default="ball_round", help="configs/<name>.yaml")
     a = ap.parse_args()
-    cfg = load_yaml("ball_round")
-    {"dataset": cmd_dataset, "train": cmd_train, "infer": cmd_infer}[a.cmd](a, cfg)
+    cfg = load_yaml(a.config)
+    cmds = {"dataset": cmd_dataset, "merge": cmd_merge, "train": cmd_train, "infer": cmd_infer}
+    cmds[a.cmd](a, cfg)
 
 
 if __name__ == "__main__":

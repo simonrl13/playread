@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from playread.labeling.ball_check import eval_items, live_frames, scores, spaced_sample
+from playread.labeling.ball_check import eval_items, live_frames, rescore, scores, spaced_sample
 
 
 def cands(rows):
@@ -51,3 +51,17 @@ def test_live_frames_and_spacing():
     assert len(lf) == 20 and set(lf["half"]) == {1, 2} and lf["stretch"].max() == 1
     got = spaced_sample(np.arange(100), 5, 10, np.random.default_rng(0))
     assert len(got) == 5 and min(np.diff(sorted(got))) >= 10
+
+
+def test_rescore_reuses_answers_by_position_and_reports_unasked_spots():
+    items = [
+        dict(set="eval", key="k1", frame=1, x0=100, y0=100, x1=110, y1=110, sources={"a": 0.9}),
+        dict(set="eval", key="k2", frame=2, x0=300, y0=300, x1=310, y1=310, sources={"a": 0.9}),
+    ]
+    answers = {"k1": rec("yes"), "k2": rec("no")}
+    new = cands([(1, 0.8, 102, 101, 112, 111), (2, 0.7, 500, 500, 510, 510), (3, 0.2, 0, 0, 9, 9)])
+    s = rescore(items, [1, 2, 3, 4], answers, new, thresholds=(0.1, 0.5))
+    assert s["conf>=0.1"] == dict(
+        found_share=0.25, precision=1.0, yes=1, no=0, unclear=0, unasked=2
+    )
+    assert s["conf>=0.5"]["unasked"] == 1
