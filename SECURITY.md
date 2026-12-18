@@ -24,12 +24,14 @@ Keep this file updated whenever a dependency, data source, secret or external se
   fixed raw URL with a 10-digit game id; parsed with pandas as data only.
 - **Downloaded videos/archives:** store under `data/raw/`, treat as data only, never execute
   anything from them. Extract archives into a fresh directory.
-- **NBB video (Phase 2):** downloaded from the official NBB CAIXA YouTube channel with
-  `yt-dlp`, installed as an isolated uv tool (`uv tool install yt-dlp`), not a project
-  dependency. Stored under `data/raw/video/<video_id>/` (gitignored), used for analysis only,
-  never committed or uploaded. Derived clips, annotated videos and tracking go to
-  `data/interim/cv/` (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides
-  otherwise for cloud tools.
+- **NBB video (Phase 2):** downloaded with `yt-dlp` from public YouTube broadcasts: the
+  official NBB CAIXA channel and the club's own channel (Basquete Unifacisa, which streams its
+  games; g1 `Yft3KKokLs4` comes from there). Never from lnb.com.br. `yt-dlp` is
+  installed as an isolated uv tool (`uv tool install yt-dlp`), not a project dependency.
+  Stored under `data/raw/video/<video_id>/` (gitignored), used for analysis only, never
+  committed or uploaded. Derived clips, annotated videos and tracking go to `data/interim/cv/`
+  (gitignored). Labelling stays local (CVAT in Docker) unless Simon decides otherwise for cloud
+  tools.
   Four full broadcasts (2 train, 2 test games) are stored under `data/raw/video/`.
 - **Detector weights:** `models/yolo26l.pt` / `yolo26m.pt` and the pose base
   `models/yolo26m-pose.pt` (added 2026-12-15, release v8.4.0, for the court-keypoint model;
