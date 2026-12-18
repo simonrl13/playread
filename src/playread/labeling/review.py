@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 import pandas as pd
 
-from playread.labeling.schema import LabelError, validate_review_label
+from playread.labeling.schema import LabelError, validate_ball_label, validate_review_label
 from playread.labeling.server import MAX_BODY, secure_base
 from playread.labeling.store import LabelStore
 
@@ -37,6 +37,7 @@ class ReviewApp:
     store: LabelStore
     labeler: str
     token: str = ""
+    mode, page, media = MODE, "review.html", ("mp4", "video/mp4")
 
     def __post_init__(self):
         self.token = self.token or secrets.token_urlsafe(16)
@@ -44,25 +45,42 @@ class ReviewApp:
         self._c = {c["key"]: c for c in self.clips}
 
     def item_list(self) -> list[dict]:
-        done = self.store.latest(MODE)
+        done = self.store.latest(self.mode)
         return [c | {"labeled": c["key"] in done} for c in self.clips]
 
-    def video(self, key: str) -> bytes:
+    def file(self, key: str) -> bytes:
         if not _KEY.match(key) or key not in self._c:
             raise LabelError("unknown clip")
-        return (self.clips_dir / f"{key}.mp4").read_bytes()
+        return (self.clips_dir / f"{key}.{self.media[0]}").read_bytes()
 
     def submit(self, key: str, labels: dict) -> dict:
         c = self._c.get(key)
         if c is None:
             raise LabelError("unknown clip")
+        clean, pred = self.check(c, labels)
+        return self.store.append(self.mode, key, clean, pred=pred, labeler=self.labeler)
+
+    def check(self, c: dict, labels: dict) -> tuple[dict, dict]:
         clean = validate_review_label(labels, c["duration_s"], len(c["moments"]))
-        pred = {"live_s": c["live_s"], "moments": c["moments"]}
-        return self.store.append(MODE, key, clean, pred=pred, labeler=self.labeler)
+        return clean, {"live_s": c["live_s"], "moments": c["moments"]}
+
+
+class BallCheckApp(ReviewApp):
+    """One picture, one question: is the circled thing the ball? `clips` entries need only a
+    key; everything else in them is stored with the answer. The page gets the keys alone, so
+    nothing hints at which model made the suggestion or how sure it was."""
+
+    mode, page, media = "ball_check", "ball.html", ("jpg", "image/jpeg")
+
+    def item_list(self) -> list[dict]:
+        return [{"key": i["key"], "labeled": i["labeled"]} for i in super().item_list()]
+
+    def check(self, c: dict, labels: dict) -> tuple[dict, dict]:
+        return validate_ball_label(labels), {k: v for k, v in c.items() if k != "key"}
 
 
 def make_review_handler(app: ReviewApp, port: int):
-    page = resources.files("playread.labeling").joinpath("static/review.html").read_bytes()
+    page = resources.files("playread.labeling").joinpath(f"static/{app.page}").read_bytes()
 
     class Handler(secure_base(lambda: app.token, port)):
         def do_GET(self):
@@ -75,8 +93,8 @@ def make_review_handler(app: ReviewApp, port: int):
                     self._send(HTTPStatus.OK, page, "text/html; charset=utf-8")
                 elif u.path == "/api/items":
                     self._json(HTTPStatus.OK, app.item_list())
-                elif u.path == "/api/video":
-                    self._send(HTTPStatus.OK, app.video(key), "video/mp4")
+                elif u.path in ("/api/video", "/api/picture"):
+                    self._send(HTTPStatus.OK, app.file(key), app.media[1])
                 else:
                     self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             except (LabelError, OSError) as e:
@@ -106,7 +124,7 @@ def make_review_handler(app: ReviewApp, port: int):
 def serve_review(app: ReviewApp, port: int = 8767) -> None:
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_review_handler(app, port))
     left = sum(not i["labeled"] for i in app.item_list())
-    print(f"{left} of {len(app.clips)} clips left")
+    print(f"{left} of {len(app.clips)} left")
     print(f"open http://127.0.0.1:{port}/#token={app.token}   (Ctrl+C to stop)", flush=True)
     try:
         httpd.serve_forever()

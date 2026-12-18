@@ -19,9 +19,37 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Player position (box → court), g1 — **one arena only** | distance between the pipeline's position and the point between the player's feet (body-pose ankles on the hand-labelled court): median / p90 | **0.66 m** (95% CI 0.56–0.73) / 1.01 m; with the free-throw correction (`--foot-raise 0.055`) 0.30 m (0.27–0.37) / 0.64 m; camera tracker, no correction: 0.87 / 2.06 m | 124 players (of 177 on court) in 21 g1 test frames; not hand labels (see note) | 2026-12-17 | b101251 |
 | Possessions from the scorebug, g1 — **one arena only** | points per team vs the final score; score changes where the team found attacking (shot clock + side of the court) is the team that scored | 73–59, equal to the final score; **61 of 64** (95%); 139 possessions (70 Unifacisa, 69 Brasília). Number and boundaries not yet checked against an outside source | whole g1 broadcast, `scripts/video_possessions.py` | 2026-12-17 | PR #8 |
 | Usable possessions (ids + ball holder), g1 — **one arena only** | Unifacisa half-court possessions with ≥ 4 attackers tracked and ball holder known, each ≥ 80% of the settled time; gate ≥ 30 | **12 of 60: gate not met** (attackers alone 38, ball alone 17; Brasília 2 of 62). Coverage, not accuracy: whether the ids and holders are right waits for the clip review | whole g1 broadcast, same script | 2026-12-17 | PR #8 |
+| Ball model `ball_c` (round 3), g1 — **one arena only**; yes/no check, judged model output, **not recall** | share of 200 random live frames whose top candidate (conf ≥ 0.3) is a ball Simon confirmed / precision of the judged spots | **0.625 / 0.94** (17 spots never asked, left out); round 2 `ball_b` 0.59 / 0.95, round 1 `ball_a` 0.52 / 0.94, `det_r1` 0.26 / 0.82. Each frame scored by the half-game model that never saw it (the answers trained the other half) | 200 random live frames of g1, Simon's yes/no answers (2026-12-18) | 2026-12-18 | this PR |
+| Usable possessions, three Unifacisa home games — **one arena only** | same definition and gate as the g1 row; per game g1 / g5 Botafogo / g6 Paulistano | **45 of 174: gate met** (20 of 60 / 13 of 59 / 12 of 55). Round 2 ball model: 45 too (19 / 15 / 11). Coverage, not accuracy: ids and holders still unchecked (clip review) | three whole broadcasts, same arena, same scripts | 2026-12-18 | this PR |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
+
+- 2026-12-18, **ball round 3 on three Unifacisa home games (one arena): the gate is met.**
+  - *Games.* g1 Brasília, g5 Botafogo (`dtcHtzfk8Ms`), g6 Paulistano (`3-JkZlh2mOY`), all in
+    Arena Unifacisa, from the club's YouTube channel. Same pipeline as g1, no hand calibration:
+    keyframes from the court-keypoint model (`scripts/kp_keyframes.py`; good fits in 241 / 235
+    of 300 sampled frames). Unifacisa is the light team in all three.
+  - *Count* (Unifacisa half-court possessions, ≥ 4 attackers and ball holder known, each ≥ 80%
+    of settled time): round 2 ball model 19 / 15 / 11 = 45; round 3 20 / 13 / 12 = **45 of 174,
+    gate 30 met**. Brasília 9 (was 10), Botafogo 8 (was 6), Paulistano 0 (see below).
+  - *Round 3 model.* Trained on automatic labels from all three games plus the 233 balls
+    Simon confirmed on g1, cross-fitted by half across games. Ball candidate (conf ≥ 0.3) in
+    live frames, round 2 → 3: g1 66% → 78%, g5 73% → 80%, g6 71% → 79%. Mean ball-known share
+    of the tracked Unifacisa possessions rises a little in every game (g1 0.775 → 0.79,
+    g5 0.76 → 0.77, g6 0.70 → 0.71). So more ball found, but the possession count barely
+    moves: what limits it now is the holder step (held / air / other), not finding the ball.
+  - *g5 lost two usable possessions* (15 → 13) although the model improved there (more ball
+    found, Botafogo 6 → 8). Of the 30 tracked Unifacisa possessions, 15 gained ball-known share
+    and 8 lost some; the two that crossed the 80% line downwards were near it (0.83 → 0.78,
+    0.81 → 0.70, the second because more of the time was called "in the air" instead of held).
+    Threshold churn, not a weaker model; g1 shows the same (4 up, 3 down).
+  - *g6 opponent barely tracked.* Paulistano averages 2.5 tracked attackers (0 possessions pass);
+    Unifacisa there tracks fine (4.1). Not part of the gate, but defenders on Unifacisa's
+    possessions in g6 need checking before coverage work. Points read from the scorebug:
+    g5 102–88, g6 67–63; not yet checked against an official box score.
+  - *Training note.* The round 3 run hit a CUDA out-of-memory in epoch 3 on the 8 GB laptop GPU
+    and was resumed from `last.pt` (`ball_round.py train --resume`).
 - 2026-12-17, **playbook milestones 1 and 2 on g1 (one arena): the gate is not met.**
   - *Count.* 12 usable Unifacisa half-court possessions out of 60, gate 30. Four or more
     attackers are tracked long enough in 38, the ball holder is known long enough in 17. So the

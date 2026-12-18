@@ -11,6 +11,7 @@ Two modes:
   clip_review — one possession on video with the player rings and the ball holder drawn in:
                 when a ring jumps to another player, whether the attacking team and the start
                 and end are right, and whether the ball holder is right at a few moments.
+  ball_check  — one circled spot in a picture: is it the ball, yes / no / can't tell.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ OUTCOMES = (
 )
 SHOT_OUTCOMES = frozenset({"bh_shot", "pass_shot", "roll_pop_finish"})
 SHOT_ZONES = ("rim", "paint", "midrange", "corner3", "above_break3")
-MODES = ("possessions", "pnr", "video_pnr", "clip_review")
+MODES = ("possessions", "pnr", "video_pnr", "clip_review", "ball_check")
 MAX_NOTES = 500
 
 
@@ -137,3 +138,10 @@ def validate_review_label(d: dict, duration_s: float, n_moments: int) -> dict:
         "ball": list(ball),
         "elapsed_s": float(el),
     }
+
+
+def validate_ball_label(d: dict) -> dict:
+    el = d.get("elapsed_s")
+    if isinstance(el, bool) or not isinstance(el, (int, float)) or not 0 <= el <= MAX_ELAPSED_S:
+        raise LabelError("elapsed_s must be seconds between 0 and 3600")
+    return {"ball": _choice(d, "ball", YES_NO, required=True), "elapsed_s": float(el)}

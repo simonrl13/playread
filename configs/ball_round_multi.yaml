@@ -1,0 +1,18 @@
+# Ball round on several games of one arena (Arena Unifacisa: g1, g5, g6). Same as
+# ball_round.yaml, with fewer frames per game and half so that three games train in about the
+# time of two: each game's half is scored by the model trained on the other halves.
+chain:
+  anchor_conf: 0.5
+  weak_px: 10.0
+  weak_gap: 8
+dataset:                 # frames per game and half
+  weak: 600
+  anchor: 300
+  confusing: 150
+  confusing_conf: 0.2
+  min_step: 3
+  val_share: 0.12
+train:
+  epochs: 8
+  imgsz: 1280
+  batch: 2

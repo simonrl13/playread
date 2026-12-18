@@ -46,6 +46,7 @@ def main() -> None:
     ap.add_argument("--imgsz", type=int, default=1024)
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--readers", type=int, default=3, help="parallel video decoders")
+    ap.add_argument("--ball-only", action="store_true", help="weights with the single class ball")
     a = ap.parse_args()
     parts = a.out.with_suffix("")
     parts.mkdir(parents=True, exist_ok=True)
@@ -57,7 +58,8 @@ def main() -> None:
     left = [s for s in todo if not (parts / f"{s[0]:03d}.parquet").exists()]
     total = sum(b - s for _, s, b in left) // a.every
     print(f"{len(left)} of {len(todo)} stretches left, {total} frames", flush=True)
-    det = UltralyticsDetector(a.weights, class_map=DET_MAP, conf={BALL: a.conf}, imgsz=a.imgsz)
+    classes = {0: BALL} if a.ball_only else DET_MAP
+    det = UltralyticsDetector(a.weights, class_map=classes, conf={BALL: a.conf}, imgsz=a.imgsz)
     q: queue.Queue = queue.Queue(maxsize=32)
     n_readers = min(a.readers, max(len(left), 1))
     for r in range(n_readers):
