@@ -156,8 +156,19 @@ def cmd_train(a, cfg) -> None:
 
     for half in (1, 2):
         name = f"{a.name}_h{half}"
+        results = Path("models/runs", name, "results.csv")
+        if a.resume and results.exists():
+            done = len(pd.read_csv(results)) >= cfg["train"]["epochs"]
+            if done:  # finished in an earlier run
+                print(f"{name}: already trained", flush=True)
+                continue
         best = train_ultralytics(
-            DATA / name / "data.yaml", a.base, "models/runs", name, **cfg["train"]
+            DATA / name / "data.yaml",
+            a.base,
+            "models/runs",
+            name,
+            resume=a.resume and results.exists(),
+            **cfg["train"],
         )
         print(f"{name}: {best}", flush=True)
 
@@ -190,6 +201,7 @@ def main() -> None:
     ap.add_argument("--base", default="models/runs/det_r1/weights/best.pt")
     ap.add_argument("--parts", nargs="+", help="merge: dataset names, one per game")
     ap.add_argument("--config", default="ball_round", help="configs/<name>.yaml")
+    ap.add_argument("--resume", action="store_true", help="train: carry on from last.pt")
     a = ap.parse_args()
     cfg = load_yaml(a.config)
     cmds = {"dataset": cmd_dataset, "merge": cmd_merge, "train": cmd_train, "infer": cmd_infer}

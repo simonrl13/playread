@@ -156,12 +156,19 @@ def train_ultralytics(
     imgsz: int = 1280,
     batch: int = 4,
     device: str | None = None,
+    resume: bool = False,
     **overrides,
 ) -> Path:
     """Fine-tune YOLO weights (detection or pose, decided by the base weights) on a
-    YOLO-format dataset. Returns the path of the best weights."""
+    YOLO-format dataset. Returns the path of the best weights. With ``resume``, a run
+    that left ``last.pt`` behind continues from it with its own saved settings."""
     from ultralytics import YOLO  # noqa: PLC0415
 
+    last = Path(project).resolve() / name / "weights" / "last.pt"
+    if resume and last.exists():  # carry on an interrupted run (e.g. a CUDA out-of-memory)
+        model = YOLO(str(last))
+        model.train(resume=True)
+        return Path(model.trainer.best)
     model = YOLO(str(base_weights))
     model.train(
         data=str(data_yaml),
