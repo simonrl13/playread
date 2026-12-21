@@ -21,10 +21,36 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Usable possessions (ids + ball holder), g1 — **one arena only** | Unifacisa half-court possessions with ≥ 4 attackers tracked and ball holder known, each ≥ 80% of the settled time; gate ≥ 30 | **12 of 60: gate not met** (attackers alone 38, ball alone 17; Brasília 2 of 62). Coverage, not accuracy: whether the ids and holders are right waits for the clip review | whole g1 broadcast, same script | 2026-12-17 | PR #8 |
 | Ball model `ball_c` (round 3), g1 — **one arena only**; yes/no check, judged model output, **not recall** | share of 200 random live frames whose top candidate (conf ≥ 0.3) is a ball Simon confirmed / precision of the judged spots | **0.625 / 0.94** (17 spots never asked, left out); round 2 `ball_b` 0.59 / 0.95, round 1 `ball_a` 0.52 / 0.94, `det_r1` 0.26 / 0.82. Each frame scored by the half-game model that never saw it (the answers trained the other half) | 200 random live frames of g1, Simon's yes/no answers (2026-12-18) | 2026-12-18 | this PR |
 | Usable possessions, three Unifacisa home games — **one arena only** | same definition and gate as the g1 row; per game g1 / g5 Botafogo / g6 Paulistano | **45 of 174: gate met** (20 of 60 / 13 of 59 / 12 of 55). Round 2 ball model: 45 too (19 / 15 / 11). Coverage, not accuracy: ids and holders still unchecked (clip review) | three whole broadcasts, same arena, same scripts | 2026-12-18 | this PR |
+| Usable possessions, three Unifacisa home games, after the overtime and second-colour fixes — **one arena only** | same definition and gate | **44 of 180: gate met** (g1 20 of 60 / g5 15 of 65 / g6 9 of 55). Opponents: Brasília 9, Botafogo 10, Paulistano 6 (was 0). g6 Unifacisa drops 12 → 9 because the old labels counted Paulistano players as Unifacisa. Coverage, not accuracy (clip review pending) | three whole broadcasts, ball model `ball_c` | 2026-12-21 | this PR |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
 
+- 2026-12-21, **final scores checked, overtime and red second team fixed (one arena).**
+  - *Scores.* The scorebug reader is right: its last reading is g5 **104–95** (91–91 after
+    regulation, overtime 13–4) and g6 **71–63**, the real final scores. Sources: g6, the CBB
+    match page ([cbb.com.br](https://www.cbb.com.br/partida/as-518793?s=n), quarters 22-19,
+    18-16, 20-15, 11-13) and club/press reports; g5, no CBB match page found, press reports agree
+    ([FogãoNET](https://fogaonet.com/noticias-do-botafogo/unifacisa-botafogo-nbb-2026-2027/),
+    [A Palavra](https://apalavraonline.com.br/unifacisa-faz-jogo-de-cinco-periodos-contra-botafogo-e-vence-por-104-a-95-no-nbb-2026-2027/),
+    [basqueteunifacisa.com.br](https://basqueteunifacisa.com.br/unifacisa-chega-a-terceira-vitoria-consecutiva-no-nbb/)). The
+    league site (lnb.com.br) was not used. The earlier 102–88 / 67–63 were the points
+    *attached to possessions*, not the scorebug total.
+  - *Overtime fix.* The NBB scorebug keeps showing "4P" in overtime, so g5's overtime looked
+    like the period-4 clock jumping back up and was dropped. Clock runs now move to period 5
+    when a run starts near 5:00 after a pause of ≥ 60 s and period 4 has already run down
+    (`ClockConfig`, `label_overtime`). g5: 67 → 74 runs, 2323 → 2594 s of game time. g1, g6
+    and g2 unchanged.
+  - *Unattached points.* Score changes the matcher could not give to a possession are now
+    reported (`unattached_points`): g5 Unifacisa 7, Botafogo 5; g6 Unifacisa 4 (free throws in
+    a long stoppage, and a basket scored while 29 s of clock went unread). Left unmatched rather
+    than guessed. g5 attached points now 97–90.
+  - *Red second team.* Teams were split on white minus black share of the shirt. Paulistano
+    wear red (black share ≈ 0), so their players were weakly labelled and 24% called white.
+    The second colour is now chosen per game (black or red, largest share among the non-white
+    shirts): g6 → red, g1 and g5 → black (no change). Reddish shirts among rows labelled
+    Unifacisa in g6: 9.4% → 2.8% (g1 0%). Paulistano mean tracked attackers 2.5 → 3.7, usable
+    0 → 6; Unifacisa 12 → 9 (the 12 included misassigned Paulistano players). Split 0.1 not tuned.
 - 2026-12-18, **ball round 3 on three Unifacisa home games (one arena): the gate is met.**
   - *Games.* g1 Brasília, g5 Botafogo (`dtcHtzfk8Ms`), g6 Paulistano (`3-JkZlh2mOY`), all in
     Arena Unifacisa, from the club's YouTube channel. Same pipeline as g1, no hand calibration:
