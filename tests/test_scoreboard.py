@@ -6,7 +6,13 @@ from tests import CV_SKIP
 
 pytest.importorskip("cv2", reason=CV_SKIP)
 
-from playread.cv.scoreboard import ClockConfig, game_time, parse_clock, running_segments  # noqa: E402
+from playread.cv.scoreboard import (  # noqa: E402
+    ClockConfig,
+    game_time,
+    label_overtime,
+    parse_clock,
+    running_segments,
+)
 
 
 def test_parse_clock_formats():
@@ -50,3 +56,38 @@ def test_runs_out_of_game_order_are_dropped():
         }
     )
     assert drop_out_of_order(runs)["t0"].tolist() == [0, 100, 500, 600]
+
+
+def _runs(rows):
+    return pd.DataFrame(rows, columns=["t0", "t1", "period", "clock0", "clock1"])
+
+
+def test_overtime_shown_as_4p_gets_period_5():
+    cfg = ClockConfig()
+    # 4th quarter in two runs (clock fully used), a break, then the scorebug still says 4
+    # while an overtime clock runs from 5:00
+    runs = _runs(
+        [
+            (0, 300, 4, 600, 300),
+            (310, 610, 4, 300, 0),
+            (800, 900, 4, 300, 200),
+            (910, 1110, 4, 200, 0),
+        ]
+    )
+    out = label_overtime(runs, cfg)
+    assert out["period"].tolist() == [4, 4, 5, 5]
+    gt = game_time(np.array([800.0, 1110.0]), out, cfg)
+    assert gt == pytest.approx([2400.0, 2700.0])  # 4 x 600 s, then 300 s of overtime
+
+
+def test_stray_low_clock_does_not_start_overtime():
+    cfg = ClockConfig()
+    # mid 4th quarter a stray run reads 0:40 (a replay); later the real clock reads 5:00
+    runs = _runs(
+        [
+            (0, 300, 4, 600, 300),
+            (320, 330, 4, 40, 30),
+            (400, 500, 4, 300, 200),
+        ]
+    )
+    assert label_overtime(runs, cfg)["period"].tolist() == [4, 4, 4]

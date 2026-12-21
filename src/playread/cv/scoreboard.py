@@ -34,6 +34,13 @@ class ClockConfig:
     min_run_s: float = 3.0
     rate_tol: float = 0.35  # |d clock / d t + 1| below this = running
     period_s: float = 600.0  # FIBA quarter
+    # overtime: the NBB scorebug keeps showing "4P", so an overtime is recognised as a
+    # period-4 run starting near the overtime length after the 4th quarter ran down
+    regulation_periods: int = 4
+    overtime_s: float = 300.0  # FIBA overtime
+    ot_start_tol_s: float = 15.0  # first run may start a few seconds after the tip
+    ot_after_clock_s: float = 60.0  # the period before must have reached its last minute
+    ot_min_break_s: float = 60.0  # video time between the end of that period and the tip
 
 
 @dataclass
@@ -169,13 +176,54 @@ def running_segments(reads: pd.DataFrame, cfg: ClockConfig) -> pd.DataFrame:
                 clock1=c[b - 1],
             )
         )
-    runs = drop_out_of_order(pd.DataFrame(rows))
+    runs = drop_out_of_order(label_overtime(pd.DataFrame(rows), cfg))
     if len(runs) < len(rows):  # reads of dropped runs are not live
         keep = np.zeros(len(r), bool)
         for x in runs.itertuples():
             keep |= (t >= x.t0) & (t <= x.t1)
         r["running"] &= keep
     return r, runs
+
+
+def label_overtime(runs: pd.DataFrame, cfg: ClockConfig) -> pd.DataFrame:
+    """Give overtime runs their own period (5, 6, ...). The scorebug shows the last regulation
+    period during overtime, so its clock seems to jump back up; without this the runs would be
+    dropped as out of order. A new overtime starts at a run read as the current period whose
+    clock starts near `overtime_s`, once the runs of the current period have used all but
+    `ot_after_clock_s` of its clock (summed over runs, so one stray low reading is not enough)
+    and at least `ot_min_break_s` of video has passed since the last of them."""
+    if runs.empty or "period" not in runs:
+        return runs
+    runs = runs.copy()
+    cur, used, last_t1 = None, 0.0, -np.inf
+    for i, r in runs.iterrows():
+        p = r["period"]
+        if p is None or pd.isna(p):
+            continue
+        p = int(p)
+        if cur is not None and cur >= cfg.regulation_periods and p == cfg.regulation_periods:
+            length = cfg.period_s if cur <= cfg.regulation_periods else cfg.overtime_s
+            starts = cfg.overtime_s - cfg.ot_start_tol_s <= r["clock0"] <= cfg.overtime_s + 1
+            ran_down = used >= length - cfg.ot_after_clock_s
+            if starts and ran_down and r["t0"] - last_t1 >= cfg.ot_min_break_s:
+                cur, used = cur + 1, 0.0
+            p = cur
+        elif cur is not None and p < cur:  # an earlier period's clock (highlights): leave it
+            continue
+        if p != cur:
+            cur, used = p, 0.0
+        runs.at[i, "period"] = p
+        used += max(float(r["clock0"] - r["clock1"]), 0.0)
+        last_t1 = r["t1"]
+    return runs
+
+
+def period_start(period: float, cfg: ClockConfig) -> float:
+    """Game seconds at the start of a period, overtimes included."""
+    reg = cfg.regulation_periods
+    if period <= reg:
+        return (period - 1) * cfg.period_s
+    return reg * cfg.period_s + (period - reg - 1) * cfg.overtime_s
 
 
 def drop_out_of_order(runs: pd.DataFrame, clock_tol: float = 1.0) -> pd.DataFrame:
@@ -203,14 +251,15 @@ def drop_out_of_order(runs: pd.DataFrame, clock_tol: float = 1.0) -> pd.DataFram
 
 def game_time(t: np.ndarray, runs: pd.DataFrame, cfg: ClockConfig) -> np.ndarray:
     """Game seconds since tip-off for video times `t` inside running runs (NaN elsewhere):
-    (period - 1) * period_s + (period_s - clock), with the clock linear inside a run."""
+    start of the period + (period length - clock), with the clock linear inside a run."""
     out = np.full(len(t), np.nan)
     for r in runs.itertuples():
         if r.period is None or pd.isna(r.period):
             continue
         m = (t >= r.t0) & (t <= r.t1)
         clock = r.clock0 - (t[m] - r.t0)
-        out[m] = (r.period - 1) * cfg.period_s + (cfg.period_s - clock)
+        length = cfg.period_s if r.period <= cfg.regulation_periods else cfg.overtime_s
+        out[m] = period_start(r.period, cfg) + (length - clock)
     return out
 
 
