@@ -47,12 +47,24 @@ def vote_per_track(track_ids: np.ndarray, labels: np.ndarray) -> dict[int, int]:
     return out
 
 
+def second_colour(white: np.ndarray, colours: dict[str, np.ndarray], max_white: float = 0.2) -> str:
+    """Which jersey colour the non-white team wears in this game: the colour (e.g. "black",
+    "red") with the largest mean share over the readings that are not white-ish. Paulistano's
+    red shirts read as neither white nor black, so a fixed black side lost them."""
+    w = np.asarray(white, float)
+    other = np.isfinite(w) & (w < max_white)
+    if not other.any():
+        return "black" if "black" in colours else next(iter(colours))
+    return max(colours, key=lambda k: float(np.nanmean(np.asarray(colours[k], float)[other])))
+
+
 def teams_from_jersey(
     visible: np.ndarray, white: np.ndarray, black: np.ndarray, split: float = 0.1
 ) -> tuple[np.ndarray, np.ndarray]:
-    """White team against black team from `cv.appearance` readings -> (label 0 white / 1 black
-    / -1 no reading, weight). The weight grows with the visible share of the torso and with how
-    clear the reading is, so a half-covered player hardly votes."""
+    """White team against the other team from `cv.appearance` readings -> (label 0 white /
+    1 other / -1 no reading, weight). `black` is the share of the other team's colour (black,
+    or whichever `second_colour` picks). The weight grows with the visible share of the torso
+    and with how clear the reading is, so a half-covered player hardly votes."""
     s = np.asarray(white, float) - np.asarray(black, float) - split
     ok = np.isfinite(s)
     label = np.where(ok, np.where(s > 0, 0, 1), -1)

@@ -53,7 +53,7 @@ def load_players(run: Path, jersey_dir: Path, cfg: VideoPossessionConfig):
     cache = run / "cache"
     frames = pd.read_parquet(cache / "frames.parquet")
     dets = pd.read_parquet(cache / "dets.parquet")
-    cols = ["row", "visible", "white", "black"]
+    cols = ["row", "visible", "white", "black", "red"]
     jersey = pd.concat([pd.read_parquet(p, columns=cols) for p in sorted(jersey_dir.glob("*"))])
     jersey = jersey.drop_duplicates("row").set_index("row")
     overlays = BaselineConfig.load().camera.ignore_boxes
@@ -125,6 +125,13 @@ def cmd_build(a) -> None:
             dict(period=int(p), offense=o, n=int(n))
             for (p, o), n in poss.groupby(["period", "offense"]).size().items()
         ],
+        # the scorebug's own total (sum of its score changes) and what no possession took:
+        # points scored in clock stretches that were never read, or free throws in a long stop
+        scorebug_points=events.groupby("team")["points"].sum().to_dict(),
+        unattached_points=events[events["possession_id"].isna()]
+        .groupby("team")["points"]
+        .sum()
+        .to_dict(),
         score_changes=len(events),
         score_direct=int(events["direct"].sum()),
         gate=json.loads(gate.to_json(orient="index")),
@@ -132,7 +139,8 @@ def cmd_build(a) -> None:
         ball_state=live.round(3).to_dict(),
     )
     (out / "summary.json").write_text(json.dumps(summary, indent=1, default=int))
-    print({k: summary[k] for k in ("possessions", "points", "score_direct", "ball_state")})
+    keys = ("possessions", "points", "scorebug_points", "unattached_points", "score_direct")
+    print({k: summary[k] for k in (*keys, "ball_state")})
 
 
 def main() -> None:
