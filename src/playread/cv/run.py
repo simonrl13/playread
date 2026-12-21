@@ -31,7 +31,7 @@ from playread.cv.segments import (
     thumbnail,
 )
 from playread.cv.shot_filter import cut_score, hsv_hist
-from playread.cv.teams import cluster_teams, teams_from_jersey, torso_color
+from playread.cv.teams import cluster_teams, second_colour, teams_from_jersey, torso_color
 from playread.data.schema import COLUMN_NAMES, coerce
 from playread.tracking.ball import BallHolderConfig, raw_holders, smooth_holders
 from playread.tracking.project import feet_points, on_court, to_court
@@ -360,7 +360,10 @@ def assemble_players(
         people["team"] = assign_team_labels(people, spec, cfg)
     else:
         j = jersey.reindex(people.index)
-        lab, weight = teams_from_jersey(j["visible"], j["white"], j["black"])
+        player = (people["cls"] == PLAYER).to_numpy()
+        cols = [c for c in ("black", "red") if c in j]
+        dark = second_colour(j["white"][player], {c: j[c][player] for c in cols})
+        lab, weight = teams_from_jersey(j["visible"], j["white"], j[dark])
         ref = (people["cls"] == REFEREE).to_numpy()
         people["team"] = np.where(ref, 2, lab)
         people["team_weight"] = np.where(ref, 0.3, weight)

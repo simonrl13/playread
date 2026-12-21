@@ -16,7 +16,7 @@ from playread.cv.hidden_feet import feet_from_head, height_factor
 from playread.cv.overlay import overlay_flags
 from playread.cv.possessions import VideoPossessionConfig, gate_summary
 from playread.cv.scorebug import clean_score, digit_glyphs, read_number
-from playread.cv.teams import teams_from_jersey
+from playread.cv.teams import second_colour, teams_from_jersey
 from playread.tracking.ball_path import BallPathConfig, forward_backward, holder_table
 from playread.tracking.clock_possessions import (
     ClockPossessionConfig,
@@ -172,6 +172,23 @@ def test_jersey_reading_leaves_out_the_player_in_front():
     assert vis < 0.6 and white > 0.95 and black == 0
     label, w = teams_from_jersey([vis, 1.0, 0.0], [white, 0.0, np.nan], [black, 1.0, np.nan])
     assert label.tolist() == [0, 1, -1] and w[0] < w[1] and w[2] == 0
+
+
+def test_red_second_team_is_found_and_split_from_white():
+    # white team (white shirts) against red shirts with white numbers; nobody wears black
+    white = np.array([0.6, 0.5, 0.15, 0.1, 0.12])
+    black = np.array([0.0, 0.05, 0.02, 0.0, 0.03])
+    red = np.array([0.0, 0.0, 0.5, 0.6, 0.55])
+    assert second_colour(white, {"black": black, "red": red}) == "red"
+    label, w = teams_from_jersey(np.ones(5), white, red)
+    assert label.tolist() == [0, 0, 1, 1, 1] and w[2:].min() > 0.3
+    # with the black column the red players got a weak vote and the 0.15 one the white label
+    old, w_old = teams_from_jersey(np.ones(5), white, black)
+    assert old[2] == 0 and w_old[3:].max() <= 0.1
+    # a black second team stays black
+    assert second_colour(white, {"black": np.array([0, 0, 0.6, 0.5, 0.7]), "red": red / 5}) == (
+        "black"
+    )
 
 
 def test_feet_only_keeps_players_cut_by_the_side():
