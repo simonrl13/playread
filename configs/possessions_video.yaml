@@ -8,6 +8,7 @@ clock:
   side_x_m: 2.0
   flip_s: 2.0
   cross_s: 4.0
+  side_back_s: 10.0     # side change cut back to the last shot-clock start (g1 clip review)
   min_s: 2.0
   score_lag_s: 7.0       # the score graphic is late; measured on g1
   score_slack_s: 2.0

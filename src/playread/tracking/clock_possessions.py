@@ -21,6 +21,10 @@ class ClockPossessionConfig:
     side_x_m: float = 2.0  # players' median x beyond this = play is in that half
     flip_s: float = 2.0  # play on the other side this long without a reset = new possession
     cross_s: float = 4.0  # ignore this much after a reset when judging the side
+    # a side change ends the old possession where the shot clock last started (from a full
+    # reset or from standing at 24) up to this long before it; the new one still starts when
+    # the players cross. 0 = off
+    side_back_s: float = 10.0
     min_s: float = 2.0  # shorter pieces are dropped
     score_lag_s: float = 7.0  # the score graphic updates about this long after the basket
     score_slack_s: float = 2.0  # ... give or take this
@@ -37,6 +41,18 @@ def shot_clock_resets(reads: pd.DataFrame, cfg: ClockPossessionConfig) -> pd.Dat
         if v[i] - v[i - 1] >= cfg.reset_jump and confirmed:
             rows.append((t[i], v[i]))
     return pd.DataFrame(rows, columns=["t", "value"])
+
+
+def shot_clock_starts(reads: pd.DataFrame, cfg: ClockPossessionConfig) -> np.ndarray:
+    """Times a new shot clock starts: a jump up to a full reset, or the clock leaving
+    `reset_min` after standing there (a reset made while the ball was dead, or the clock held
+    at 24 until the throw-in is touched)."""
+    resets = shot_clock_resets(reads, cfg)
+    full = resets.loc[resets["value"] >= cfg.reset_min, "t"].to_numpy(float)
+    s = reads[reads["shot"] >= 0]
+    v, t = s["shot"].to_numpy(float), s["t"].to_numpy(float)
+    leave = (v[:-1] >= cfg.reset_min) & (v[1:] == cfg.reset_min - 1)
+    return np.sort(np.concatenate([full, t[1:][leave]]))
 
 
 def play_side(tracking: pd.DataFrame, cfg: ClockPossessionConfig) -> pd.DataFrame:
@@ -72,6 +88,7 @@ def possessions_from_clock(
     resets = shot_clock_resets(reads, cfg)
     full = resets.loc[resets["value"] >= cfg.reset_min, "t"].to_numpy(float)
     flips = np.array(_side_flips(side, cfg.flip_s))
+    starts = shot_clock_starts(reads, cfg)
     pieces = []
     for r in runs.itertuples():
         cuts = [(t, "reset") for t in full if r.t0 < t < r.t1]
@@ -80,6 +97,12 @@ def possessions_from_clock(
             near = len(full) and np.min(np.abs(full - f)) <= 8.0
             if r.t0 < f < r.t1 and not near:
                 cuts.append((f, "side"))
+                # the old possession ended when the new shot clock started, a few seconds
+                # before the players crossed; the backcourt time between belongs to nobody
+                back = starts[(starts > max(f - cfg.side_back_s, r.t0)) & (starts < f)]
+                if len(back):
+                    cuts.append((float(back[-1]), "gap"))
+        cuts = sorted(set(cuts))
         cuts = [(r.t0, "live"), *sorted(cuts), (r.t1, "")]
         for (a, why), (b, _) in zip(cuts[:-1], cuts[1:], strict=True):
             lo = a + cfg.cross_s if why == "reset" else a
@@ -89,7 +112,10 @@ def possessions_from_clock(
             w = w[w != 0]
             sd = int(np.sign(w.sum())) if len(w) else 0
             agree = float((w == sd).mean()) if len(w) else 0.0
-            pieces.append(dict(t0=a, t1=b, period=r.period, side=sd, why=why, side_agreement=agree))
+            if why != "gap":
+                pieces.append(
+                    dict(t0=a, t1=b, period=r.period, side=sd, why=why, side_agreement=agree)
+                )
     team = {(int(a.half), int(a.side)): a.team_id for a in attacks.itertuples()}
     out: list[dict] = []
     for p in pieces:

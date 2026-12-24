@@ -23,6 +23,7 @@ from playread.tracking.clock_possessions import (
     attach_points,
     possessions_from_clock,
     shot_clock_resets,
+    shot_clock_starts,
 )
 from playread.tracking.damage import Damage, damage_possession, holder_ball, match_events
 from playread.tracking.lineup import LineupConfig, best_paths, possession_lineups
@@ -88,6 +89,34 @@ def test_possessions_from_shot_clock_and_side():
     assert list(p["defense"]) == ["B", "A", "B"]
     assert p["t0"].tolist() == pytest.approx([0, 20, 40])
     assert p["n_resets"].tolist() == [0, 0, 1]
+
+
+def _dead_ball_game():
+    """A attacks +x until the clock stops at 15; the shot clock is reset to 24 during the
+    stop, stands there until B's throw-in is touched at 17.5, and B's players are back in
+    their half only at 26."""
+    t = np.arange(0, 60, 0.25)
+    shot = np.where(t < 15, 24 - np.floor(t), np.where(t < 17.5, 24, 24 - np.floor(t - 16.5)))
+    reads = pd.DataFrame({"t": t, "shot": np.maximum(shot, 0)})
+    side = np.where(t < 26, 1, -1)
+    tr = pd.DataFrame(
+        [dict(frame=i, t=tt, x=s * 8.0) for i, (tt, s) in enumerate(zip(t, side, strict=True))]
+    )
+    runs = pd.DataFrame({"t0": [0.0, 16.0], "t1": [15.0, 60.0], "period": [1, 1]})
+    attacks = pd.DataFrame({"team_id": ["A", "B"], "half": [1, 1], "side": [1, -1]})
+    return reads, tr, runs, attacks
+
+
+def test_side_change_ends_where_the_shot_clock_started():
+    reads, tr, runs, attacks = _dead_ball_game()
+    assert shot_clock_starts(reads, ClockPossessionConfig()).tolist() == [1.0, 15.0, 17.5]
+    p = possessions_from_clock(reads, tr, runs, attacks, ClockPossessionConfig())
+    assert list(p["offense"]) == ["A", "B"]
+    # 16-17.5 is too short to keep, so A ended when the clock stopped; B starts on crossing
+    assert p["t1"].iloc[0] == pytest.approx(15.0)
+    assert p["t0"].iloc[1] == pytest.approx(26.0)
+    off = possessions_from_clock(reads, tr, runs, attacks, ClockPossessionConfig(side_back_s=0))
+    assert off["t1"].iloc[0] == pytest.approx(26.0)  # old rule: A kept the ball until then
 
 
 def test_misread_shot_clock_is_not_a_reset():
