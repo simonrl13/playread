@@ -28,6 +28,32 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 
 ## Notes (not metrics)
 
+- 2026-12-24, **pre-registration: milestone 3 action scoring (g1, one arena), fixed before any
+  tapping.**
+  - *Reference.* Simon taps the actions of 30 Unifacisa half-court possessions of g1 in plain
+    clips (possession ± 2 s, half speed, no tracking or detector output shown;
+    `scripts/tap_actions.py`, keys and moments in docs/TAPPING.md). Possessions with nothing
+    to mark are kept.
+  - *Draw.* Seeded (20261224) from the 58 half-court Unifacisa possessions of the 2026-12-24
+    build (`poss.parquet` sha256 `e1411dba554a219e…`; manifest
+    `data/labels/g1/action_tap_manifest.json`, sha256 `99cb845e13d67b1c…`, local). **Tune
+    (10):** 5, 11, 25, 29, 31, 70, 73, 108, 120, 126. **Test (20):** 1, 9, 13, 27, 35, 38,
+    40, 42, 44, 50, 52, 56, 79, 87, 93, 99, 103, 106, 128, 130. Clips are shuffled, so the
+    split can't be read from the order. Usable possessions among them: 4 tune, 5 test.
+  - *Matching.* Five types: pick-and-roll, off-ball screen, handoff, cut, isolation. A tap and
+    a detection match when they have the same type and are at most **1.0 s** apart (inclusive),
+    in video time; one to one, closest pairs first. Taps of one type closer than 1.0 s to the
+    previous kept one are one tap (double press); detections are merged the same way. Only
+    detections inside the clip (the live stretches shown) count.
+  - *Metrics.* Precision, recall and F1 with Wilson 95% intervals, per type; pooled over all
+    types (sum of per-type counts); and "screen", with pick-and-roll and off-ball screen as one
+    type (right moment, wrong kind of screen). Reported for all 20 test possessions and, in
+    the same run, for the usable ones among them. No pass mark is set.
+  - *Tuning and test.* Thresholds and one constant time shift per type (reaction time) may be
+    tuned on the 10 tune possessions only. The detector code and config are then committed;
+    the test split is scored once (`score --split test` refuses a dirty working tree and a
+    second run, and records the commit and a hash of the detections). Any later change is
+    reported as a new, separate result.
 - 2026-12-24, **clip review of g1 and the possession-end fix (one arena).**
   - *Review.* Simon judged 30 random Unifacisa half-court possessions (numbers in the table).
     The score command's 168 min is inflated by two clips left open (each capped at an hour);

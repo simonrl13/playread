@@ -143,7 +143,8 @@ the team's own calls.
       possessions vs the official box score; boundaries checked in the M1 clips.
 - [ ] **Stop: Simon's go/no-go on M1 + M2.** ← here (no-go 2026-12-23 until the end fix; re-checked automatically 2026-12-24). Clip review: docs/CLIP_REVIEW.md
 - [ ] **M3 building blocks:** screens, pick-and-rolls, handoffs, cuts, isolations. Metric:
-      precision / recall within 1 s on 40 hand-tapped possessions (20 tune, 20 test).
+      precision / recall within 1 s on 30 hand-tapped possessions (10 tune, 20 test; go
+      2026-12-24, scoring pre-registered in RESULTS.md, tapping: docs/TAPPING.md).
 - [ ] **M4 play names** from formation + order of actions: Horns, Spain pick-and-roll, high
       pick-and-roll, side pick-and-roll, pick-and-pop, handoff action, floppy / off-ball screens,
       post-up, isolation, give-and-go / cut, 5-out motion, other, can't tell. Metric: agreement
