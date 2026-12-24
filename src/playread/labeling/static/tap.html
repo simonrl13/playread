@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>playread — action tapping</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; background: #111; color: #eee; }
+  header { padding: 8px 16px; background: #222; display: flex; gap: 22px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 10px; }
+  video { width: 100%; max-height: 68vh; background: #000; display: block; }
+  #bar { position: relative; height: 18px; background: #333; }
+  #pos { position: absolute; left: 0; top: 0; height: 18px; background: #2f4f6f; width: 0; }
+  .tick { position: absolute; top: 0; width: 2px; height: 18px; background: #ffcc80; }
+  .tick span { position: absolute; top: -1px; left: 4px; font-size: 12px; color: #ffcc80; }
+  #keys { margin: 12px 0 6px; }
+  button { font-size: 16px; padding: 8px 13px; margin: 0 6px 6px 0; cursor: pointer;
+    background: #333; color: #eee; border: 1px solid #555; border-radius: 5px; }
+  button b { color: #90caf9; margin-right: 6px; }
+  #taps { min-height: 24px; color: #ffcc80; }
+  .muted { color: #aaa; font-size: 14px; } #err { color: #ff8a80; }
+</style>
+</head>
+<body>
+<header><b>Action tapping (one arena)</b><span id="progress"></span><span id="left" class="muted"></span></header>
+<main>
+  <video id="v" muted playsinline></video>
+  <div id="bar"><div id="pos"></div></div>
+  <div id="keys"></div>
+  <div id="taps"></div>
+  <div id="err"></div>
+  <p class="muted">Press the key at the moment of the action (definitions: docs/TAPPING.md).
+    Space: pause or play (half speed). Left / right arrow: one step back or on. R: play again.
+    Z: remove the last tap. N: nothing to mark in this possession. Enter: save and go on.
+    Every saved possession is kept; close the page any time.</p>
+</main>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const api = (p, o = {}) =>
+  fetch(p, { ...o, headers: { "X-Token": token, "Content-Type": "application/json" } });
+const $ = id => document.getElementById(id), v = $("v"), FRAME = 1 / 30;
+const ACTIONS = [["p", "Pick-and-roll", "pick_and_roll"], ["o", "Off-ball screen", "off_ball_screen"],
+  ["h", "Handoff", "handoff"], ["c", "Cut", "cut"], ["i", "Isolation", "isolation"]];
+const NAME = Object.fromEntries(ACTIONS.map(a => [a[2], a[1]]));
+let items = [], cur = null, url = null, taps = [], nothing = false, t0 = 0, busy = false;
+let sessionS = 0, sessionN = 0;
+
+for (const [k, label, typ] of [...ACTIONS, ["n", "Nothing to mark", "nothing"], ["Enter", "Save", "save"]]) {
+  const b = document.createElement("button");
+  b.innerHTML = `<b>${k === "Enter" ? "Enter" : k.toUpperCase()}</b>${label}`;
+  b.onclick = () => { b.blur(); press(typ); };
+  $("keys").appendChild(b);
+}
+
+function header() {
+  const done = items.filter(i => i.labeled).length;
+  $("progress").textContent = `${done} of ${items.length} possessions done`;
+  if (sessionN) {
+    const min = Math.ceil(sessionS / sessionN * (items.length - done) / 60);
+    $("left").textContent = `about ${min} min left at your pace`;
+  }
+}
+
+function show() {
+  $("taps").textContent = nothing ? "Nothing to mark. Enter to save, Z to undo." :
+    taps.map(x => `${NAME[x.type]} ${x.t.toFixed(1)} s`).join("  ·  ");
+  for (const el of [...document.querySelectorAll(".tick")]) el.remove();
+  for (const x of taps) {
+    const d = document.createElement("div");
+    d.className = "tick"; d.style.left = `${100 * x.t / (cur.duration_s || 1)}%`;
+    d.innerHTML = `<span>${x.type[0].toUpperCase()}</span>`;
+    $("bar").appendChild(d);
+  }
+}
+
+async function next() {
+  header();
+  const todo = items.find(i => !i.labeled);
+  if (!todo) {
+    cur = null; v.removeAttribute("src"); v.load();
+    $("taps").textContent = "All possessions done. Thank you, you can close this page.";
+    return;
+  }
+  const r = await api(`/api/video?key=${encodeURIComponent(todo.key)}`);
+  if (!r.ok) { $("err").textContent = "Could not load the clip."; return; }
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(await r.blob());
+  cur = todo; taps = []; nothing = false; t0 = performance.now(); $("err").textContent = "";
+  v.src = url;
+  await new Promise(ok => { v.onloadeddata = ok; });
+  show(); v.currentTime = 0; play();
+}
+
+function play() { v.playbackRate = 0.5; v.play(); }
+
+async function press(typ) {
+  if (!cur || busy) return;
+  $("err").textContent = "";
+  if (typ === "nothing") {
+    if (taps.length) { $("err").textContent = "There are taps already: Z removes them first."; return; }
+    nothing = true; show(); return;
+  }
+  if (typ !== "save") {
+    if (nothing) { $("err").textContent = "Marked as nothing to mark: Z first to tap."; return; }
+    taps.push({ type: typ, t: Math.min(v.currentTime, cur.duration_s) }); show(); return;
+  }
+  if (!taps.length && !nothing) { $("err").textContent = "Tap the actions, or N if there is nothing to mark."; return; }
+  busy = true;
+  const elapsed = (performance.now() - t0) / 1000;
+  try {
+    const r = await api("/api/label", { method: "POST", body: JSON.stringify({
+      key: cur.key, labels: { taps, nothing, elapsed_s: Math.min(elapsed, 3600) } }) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    cur.labeled = true; sessionS += elapsed; sessionN++;
+  } catch (e) { $("err").textContent = `Not saved: ${e.message}. Press Enter again.`; return; }
+  finally { busy = false; }
+  await next();
+}
+
+function undo() {
+  if (nothing) nothing = false; else taps.pop();
+  show();
+}
+
+v.ontimeupdate = () => {
+  $("pos").style.width = v.duration ? `${100 * v.currentTime / v.duration}%` : "0";
+};
+document.addEventListener("keydown", e => {
+  if (!cur || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); v.paused ? play() : v.pause(); return; }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    e.preventDefault(); v.pause();
+    v.currentTime += (e.key === "ArrowRight" ? 3 : -3) * FRAME; return;
+  }
+  if (e.key === "Enter") { e.preventDefault(); press("save"); return; }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === "r") { v.currentTime = 0; play(); return; }
+  if (k === "z") { undo(); return; }
+  if (k === "n") { press("nothing"); return; }
+  const hit = ACTIONS.find(a => a[0] === k);
+  if (hit) { e.preventDefault(); press(hit[2]); }
+});
+(async () => {
+  const r = await api("/api/items");
+  if (!r.ok) { $("taps").textContent = "Open the full link printed in the terminal."; return; }
+  items = await r.json(); next();
+})();
+</script>
+</body>
+</html>

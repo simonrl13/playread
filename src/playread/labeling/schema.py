@@ -30,7 +30,7 @@ OUTCOMES = (
 )
 SHOT_OUTCOMES = frozenset({"bh_shot", "pass_shot", "roll_pop_finish"})
 SHOT_ZONES = ("rim", "paint", "midrange", "corner3", "above_break3")
-MODES = ("possessions", "pnr", "video_pnr", "clip_review", "ball_check")
+MODES = ("possessions", "pnr", "video_pnr", "clip_review", "ball_check", "action_tap")
 MAX_NOTES = 500
 
 
