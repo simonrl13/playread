@@ -22,10 +22,44 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Ball model `ball_c` (round 3), g1 — **one arena only**; yes/no check, judged model output, **not recall** | share of 200 random live frames whose top candidate (conf ≥ 0.3) is a ball Simon confirmed / precision of the judged spots | **0.625 / 0.94** (17 spots never asked, left out); round 2 `ball_b` 0.59 / 0.95, round 1 `ball_a` 0.52 / 0.94, `det_r1` 0.26 / 0.82. Each frame scored by the half-game model that never saw it (the answers trained the other half) | 200 random live frames of g1, Simon's yes/no answers (2026-12-18) | 2026-12-18 | this PR |
 | Usable possessions, three Unifacisa home games — **one arena only** | same definition and gate as the g1 row; per game g1 / g5 Botafogo / g6 Paulistano | **45 of 174: gate met** (20 of 60 / 13 of 59 / 12 of 55). Round 2 ball model: 45 too (19 / 15 / 11). Coverage, not accuracy: ids and holders still unchecked (clip review) | three whole broadcasts, same arena, same scripts | 2026-12-18 | this PR |
 | Usable possessions, three Unifacisa home games, after the overtime and second-colour fixes — **one arena only** | same definition and gate | **44 of 180: gate met** (g1 20 of 60 / g5 15 of 65 / g6 9 of 55). Opponents: Brasília 9, Botafogo 10, Paulistano 6 (was 0). g6 Unifacisa drops 12 → 9 because the old labels counted Paulistano players as Unifacisa. Coverage, not accuracy (clip review pending) | three whole broadcasts, ball model `ball_c` | 2026-12-21 | this PR |
+| Clip review, g1 — **one arena only**; 30 random Unifacisa half-court possessions, Simon's answers | id jumps; ball holder right; attacking team right; START and END within about 2 s | **0.9 jumps per possession** (0.44 per 10 s of play, 12 clips without one); **ball holder 80 of 85, 94%** (87–97%; held 64/68, in the air 16/17, 5 unclear); **team 30 of 30**; **boundaries 17 of 30, 57%** (39–73%): 4 start wrong, 9 end wrong, 2 both | 30 clips, `scripts/clip_review.py score --game-id g1` | 2026-12-23 | this PR |
+| Possession ends after a side change, g1 — **one arena only**; automatic re-check against the clip review, no new answers | the 8 wrong ends cut by a side change; the 17 clips Simon passed; whole-game points and usable counts | **7 of 8 ends moved earlier**, by 2.5–6.2 s of live play, each now within 2 s of the new shot clock starting (the 8th: no shot-clock start in the 10 s window). **16 of 17 passed clips unchanged** (within 1 s); one (c26) moved 4.2 s the same way. Points unchanged in all three games. Usable Unifacisa **21 / 15 / 9 = 45, gate met**. Boundaries after the fix *estimated* (not re-judged) at 22–23 of 30 | g1 review answers, three whole broadcasts | 2026-12-24 | this PR |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
 
+- 2026-12-24, **clip review of g1 and the possession-end fix (one arena).**
+  - *Review.* Simon judged 30 random Unifacisa half-court possessions (numbers in the table).
+    The score command's 168 min is inflated by two clips left open (each capped at an hour);
+    the real time was about 49 min. No numeric targets were set for ids or holder; the
+    simulation (2026-12-17) kept 84–89% of ball screens at one id swap per 10 s, and g1 has
+    0.44. Ball holder wrong in c03, c06 (twice), c08, c21. Most jumps: c04 and c05 (3 each;
+    c05's three within 1 s at the clip's end).
+  - *Wrong ends.* 8 of the 10 reviewed possessions cut by a side change (players crossing to
+    the other half) had a wrong END, against 1 of 14 cut by a shot-clock reset and 0 of 6 by a
+    clock stop. In each, the new team's shot clock had started a few seconds earlier, often
+    right after a restart (throw-in after a dead ball), so the old possession kept the
+    other team's restart. Fix (`side_back_s: 10` in `configs/possessions_video.yaml`): the
+    old possession now ends where the shot clock last started up to 10 s before the side
+    change; the new one still starts when the players cross (the few seconds of backcourt in
+    between belong to neither). A restart stretch shorter than `min_s` is dropped, so the
+    possession ends at the clock stop. c04 is unchanged: its shot clock started 16.6 s before
+    the crossing.
+  - *Re-check, without new answers.* Moved: c01, c07, c09, c12, c18, c23, c25 (all judged
+    END wrong) and c26 (judged right before; same pattern, 4.2 s of the opponent's restart
+    removed). Points per game unchanged (g1 73–59; g5 attached 97–90 of 104–95; g6 67–63 of
+    71–63) and score-team agreement unchanged. Half-court possessions per game drop by 0–2 and
+    usable Unifacisa is 21 / 15 / 9 = 45 (was 44); Brasília 9, Botafogo 11, Paulistano 6.
+  - *Wrong starts: a known limit.* The 6 wrong starts (c00, c02, c03, c08, c09, c11) sit on
+    clean shot-clock readings: the clock jumps to 24 exactly at START. Compared with the first
+    moment the new team holds the ball for ≥ 0.5 s (whole-game holder table): more than 2 s
+    away in 4 of the 6, but also in 14 of the 24 starts Simon passed, so it does not explain
+    them and no start rule was added.
+  - *To look at the moved clips later* (own folder and answer store, the reviewed set stays):
+    `uv run --no-sync python scripts/clip_review.py render --dir data/interim/cv/Yft3KKokLs4
+    --video data/raw/video/Yft3KKokLs4/full.mp4 --ids 64,9,132,103,70,128,52,83
+    --out clip_review_moved`, then `... review --dir data/interim/cv/Yft3KKokLs4
+    --out clip_review_moved --game-id g1-moved`.
 - 2026-12-21, **final scores checked, overtime and red second team fixed (one arena).**
   - *Scores.* The scorebug reader is right: its last reading is g5 **104–95** (91–91 after
     regulation, overtime 13–4) and g6 **71–63**, the real final scores. Sources: g6, the CBB

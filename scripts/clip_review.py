@@ -7,6 +7,9 @@
     uv run --no-sync python scripts/clip_review.py review --dir data/interim/cv/<id> --game-id g1
     # 3. numbers
     uv run --no-sync python scripts/clip_review.py score --game-id g1
+    # chosen possessions in their own folder and answer store, e.g. after a fix:
+    #   render ... --ids 7,13 --out clip_review_moved; review ... --out clip_review_moved
+    #   --game-id g1-moved
 
 The clips are a random draw of one team's half-court possessions, good and bad ones alike.
 """
@@ -115,7 +118,7 @@ def render_clip(cap, fps, p, parts, g, h, out: Path, size, margin: float) -> tup
 
 
 def cmd_render(a) -> None:
-    src, out = a.dir / "possessions", a.dir / "clip_review"
+    src, out = a.dir / "possessions", a.dir / a.out
     out.mkdir(exist_ok=True)
     if (out / "clips.json").exists() and not a.force:
         raise SystemExit(f"{out / 'clips.json'} exists: answers belong to it (--force to redo)")
@@ -126,6 +129,8 @@ def cmd_render(a) -> None:
     ids = u.loc[u["half_court"] & (u["offense"] == a.team), "possession_id"].to_numpy()
     rng = np.random.default_rng(a.seed)
     pick = rng.permutation(ids)[: a.n]
+    if a.ids:  # chosen possessions instead of a random draw (e.g. the ones a fix moved)
+        pick = [int(x) for x in a.ids.split(",")]
     cap = cv2.VideoCapture(str(a.video))
     fps, clips = cap.get(cv2.CAP_PROP_FPS), []
     for i, pid in enumerate(pick):
@@ -165,7 +170,7 @@ def cmd_render(a) -> None:
 
 
 def cmd_review(a) -> None:
-    out = a.dir / "clip_review"
+    out = a.dir / a.out
     clips = json.loads((out / "clips.json").read_text())
     serve_review(ReviewApp(clips, out, LabelStore(a.game_id), a.labeler), a.port)
 
@@ -185,6 +190,8 @@ def main() -> None:
     ap.add_argument("--margin", type=float, default=2.0, help="seconds before and after")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--ids", help="comma-separated possession ids to render instead of a draw")
+    ap.add_argument("--out", default="clip_review", help="clip folder inside --dir")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--game-id", default="g1")
     ap.add_argument("--labeler", default="me")
