@@ -133,15 +133,15 @@ moments appearing as they happen. **One arena** (say so in every output) unless 
 test supports adding g2. Rules and automatic labels first; Simon only watches clips (half speed,
 one key per answer, resumable), never places points. Names are standard basketball names, not
 the team's own calls.
-- [ ] **M1 tracking (gate met 2026-12-18 on three home games, one arena: 45 usable, 44 after the 2026-12-21 overtime and team-colour fixes, 30 needed; g1 alone 20 of 60; ids and holders unchecked until the clip review):** player ids that last a possession, ball holder. First damage clean SportVU
+- [ ] **M1 tracking (gate met 2026-12-18 on three home games, one arena: 45 usable after the 2026-12-24 end fix, 30 needed; clip review: 0.9 id jumps per possession, ball holder 94%):** player ids that last a possession, ball holder. First damage clean SportVU
       tracking until the play detectors break, to get a measured target. Metric: id jumps per
       possession, ball-holder accuracy (30 clips, Simon), usable possessions (at least 4
       attackers tracked and ball holder known for at least 80% of the time).
       **Gate: at least 30 usable Unifacisa half-court possessions**, else stop and report.
-- [ ] **M2 possessions (built 2026-12-17, points add up to 73–59; boundaries and count unchecked):** start, end, attacking team, points, from the shot clock and score on
+- [ ] **M2 possessions (built 2026-12-17, points add up to 73–59; clip review: team 30/30, boundaries 17/30 before the 2026-12-24 end fix; count vs box score unchecked):** start, end, attacking team, points, from the shot clock and score on
       the scorebug plus the basket attacked. Metric: points add up to the final score; number of
       possessions vs the official box score; boundaries checked in the M1 clips.
-- [ ] **Stop: Simon's go/no-go on M1 + M2.** ← here. Clip review: docs/CLIP_REVIEW.md
+- [ ] **Stop: Simon's go/no-go on M1 + M2.** ← here (no-go 2026-12-23 until the end fix; re-checked automatically 2026-12-24). Clip review: docs/CLIP_REVIEW.md
 - [ ] **M3 building blocks:** screens, pick-and-rolls, handoffs, cuts, isolations. Metric:
       precision / recall within 1 s on 40 hand-tapped possessions (20 tune, 20 test).
 - [ ] **M4 play names** from formation + order of actions: Horns, Spain pick-and-roll, high
