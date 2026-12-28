@@ -33,6 +33,14 @@ Rules:
 - One key per action. A screen used twice (re-screen) is two taps. A handoff where the giver
   then screens again is `H`, plus `P` if the receiver later drives past him again.
 - Running around a screen is `O`, not `C`. Sprints back in transition are not cuts.
+- A ball screen is `P` whatever the defence does: a switch is still `P`. If the switch is then
+  attacked one-on-one, add `I` at the first attacking dribble. A screen the ball handler turns
+  down (never passes the screener), or a ghost screen with no contact, is not `P`; a screener
+  who then runs hard to the basket is `C`.
+- `H` is hand to hand, or a flip from about arm's length as the two pass each other; a normal
+  pass is never tapped.
+- `C` counts whether or not the cutter gets the ball; a slow drift to a new spot is not a cut.
+- A transition possession with none of the five actions is `N`; actions inside it are tapped.
 - Unsure whether something happened: tap it if you think it more likely than not, else skip.
 - Nothing at all in the possession: `N`, then Enter. Keep these; they count.
 - Space pauses and plays, the arrows step, `R` plays again, `Z` removes your last tap. You may
