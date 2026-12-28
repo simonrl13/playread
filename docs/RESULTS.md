@@ -28,6 +28,17 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 
 ## Notes (not metrics)
 
+- 2026-12-28, **milestone 3 reference tapped (g1, one arena).** All 30 possessions saved
+  (`data/labels/g1/action_tap.jsonl`, local), 43 min of tapping, no detector output seen. 70
+  taps: 25 pick-and-roll, 25 off-ball screen, 11 cut, 6 isolation, 3 handoff; 4 possessions
+  with nothing to mark. Handoff and isolation are rare in this set, so their per-type numbers
+  will have wide intervals; the pooled and "screen" numbers carry the result. Simon may have
+  missed a cut or two, which would lower the measured cut precision only. Rulings given during
+  tapping (definitions unchanged, written into docs/TAPPING.md): a ball screen that ends in a
+  switch is `P`, plus `I` if the switch is then attacked one-on-one; a turned-down or ghost
+  screen (no contact) is not `P`; a handoff is hand to hand or a flip at arm's length; a cut
+  is tapped whether or not the cutter gets the ball; a transition possession with no action
+  is `N`.
 - 2026-12-24, **pre-registration: milestone 3 action scoring (g1, one arena), fixed before any
   tapping.**
   - *Reference.* Simon taps the actions of 30 Unifacisa half-court possessions of g1 in plain
