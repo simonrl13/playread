@@ -25,10 +25,45 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Clip review, g1 — **one arena only**; 30 random Unifacisa half-court possessions, Simon's answers | id jumps; ball holder right; attacking team right; START and END within about 2 s | **0.9 jumps per possession** (0.44 per 10 s of play, 12 clips without one); **ball holder 80 of 85, 94%** (87–97%; held 64/68, in the air 16/17, 5 unclear); **team 30 of 30**; **boundaries 17 of 30, 57%** (39–73%): 4 start wrong, 9 end wrong, 2 both | 30 clips, `scripts/clip_review.py score --game-id g1` | 2026-12-23 | this PR |
 | Possession ends after a side change, g1 — **one arena only**; automatic re-check against the clip review, no new answers | the 8 wrong ends cut by a side change; the 17 clips Simon passed; whole-game points and usable counts | **7 of 8 ends moved earlier**, by 2.5–6.2 s of live play, each now within 2 s of the new shot clock starting (the 8th: no shot-clock start in the 10 s window). **16 of 17 passed clips unchanged** (within 1 s); one (c26) moved 4.2 s the same way. Points unchanged in all three games. Usable Unifacisa **21 / 15 / 9 = 45, gate met**. Boundaries after the fix *estimated* (not re-judged) at 22–23 of 30 | g1 review answers, three whole broadcasts | 2026-12-24 | this PR |
 | Action detection (milestone 3), g1 — **one arena only**; **test split**, scored once, pre-registered | precision / recall / F1 within 1.0 s vs Simon's taps (Wilson 95% CI), all five types pooled; per type in the note | **all 20 test possessions: P 0.42 (0.26–0.59), R 0.29 (0.18–0.43), F1 0.34** (13 of 45 taps, 31 detections); screens (P+O as one type) P 0.50, R 0.26, F1 0.34. **5 usable possessions: P 0.73 (0.43–0.90), R 0.57 (0.33–0.79), F1 0.64** (8 of 14). Tune split (10, used to set thresholds, not a result): F1 0.51 | 20 hand-tapped test possessions, `scripts/tap_actions.py score --split test` | 2026-12-29 | d344d40 |
+| Tracking at screen moments, g1 — **one arena only**; before / after gap recovery; never on the 20 spent test possessions | share of attacker samples with their own box within ±1 s of a screen moment; windows with a jump (> 2 m in one 0.1 s step); hidden-box check (boxes of the lineup hidden, then recovered) | **Simon's 17 screen taps (tune): 0.815 → 0.846, target ≥ 0.85 missed**; 118 candidate screens, all five attackers: **0.783 → 0.820, target ≥ 0.82 met**; the screen's two attackers 0.890 → 0.934; jumps unchanged (7.1% → 7.1%; 7.5% → 7.6%, limit +1 point). Hidden boxes: **93.7% back on the right player, 2.0% wrong** (targets ≥ 90%, ≤ 3%) | g1 tune taps, candidates and random moments of untapped half-court possessions | 2026-12-29 | this PR |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
 
+- 2026-12-29, **tracking at screen moments: diagnosis and gap recovery (g1, one arena).**
+  The 20 test possessions of the first draw are spent: they are left out of everything here
+  and will not be scored again.
+  - *Diagnosis* (`scripts/screen_tracking.py`, `tracking/screen_diag.py`). Moments: Simon's 17
+    screen taps on the 10 tune possessions (all five attackers); 118 screen candidates
+    (recall-first ball screens plus the M3 screen detector) on half-court possessions never
+    tapped (the screen's two attackers, and all five); 176 random moments of the same
+    possessions. Per attacker, ±1 s at the video rate. At the tapped screens: 54% of attacker
+    windows fully seen, 18.5% of samples without the attacker's own box (6% filled by a guess,
+    13% no position). Real id trouble is rarer: a jump > 2 m in one 0.1 s step in 7% of the
+    windows, a change of track fragment in 12% (a 0.9 m threshold first counted feet jitter:
+    5% of all 0.1 s steps are longer than 0.8 m). Why the box is missing, at the tapped
+    screens: no box at all although in the picture 32%, the attacker's path doesn't cover the
+    moment 26%, a player box that no slot took 16%, outside the picture 13%, the attacker's
+    box merged with another player's 8%, only a referee box 5%. For the screen's two attackers
+    (candidates) the boxes nobody took (42%) and merged boxes (33%) dominate. Of the boxes
+    nobody took near a missing attacker, 54% never reached the tracking table (median
+    confidence 0.86), 27% were same-team fragments the lineup step left out, 19% had the
+    other team's vote.
+  - *Fix chosen: gap recovery* (`tracking/recover.py`, `recover:` in
+    `configs/possessions_video.yaml`), between the lineup step and repair. A slot without its
+    box in a frame predicts its position from its own sightings (inside gaps ≤ 2 s, or ≤ 1 s
+    past a path's end); leftover player boxes within 0.75 m + 3 m/s × time to the nearest
+    sighting (≤ 2 m) are matched one to one, nearest first; a box two slots want about equally
+    (within 0.3 m) goes to nobody; no chaining from recovered boxes. Targets fixed before the
+    run (above). 5.0% of the lineup rows of g1 are now recovered boxes.
+  - *Result*: see the table row; one of the two coverage targets missed by 0.004 (17 moments).
+    Not tuned further on these moments. What is left is mostly not a box-assignment problem:
+    at the tapped screens, after recovery, no box although in the picture 38%, path not
+    covering the moment 31%, outside the picture 17%. Hidden-box check: 3 seeds, about 11,500
+    hidden boxes each, easier than a real occlusion gap.
+  - *Side effect*: usable possessions of g1 (gate unchanged) rise from 21 to 28 (Unifacisa)
+    and 9 to 20 (Brasília), half-court counts 58 → 59 and 60 → 61. Points and possessions
+    unchanged. Rebuild: `scripts/video_possessions.py build ... --balls <id>/ball/ball_c.parquet`.
 - 2026-12-29, **milestone 3 action detectors: tuned on 10, scored once on 20 (g1, one arena).**
   - *Detectors* (`plays/actions.py`, `configs/actions.yaml`, commit d344d40). Pick-and-roll and
     off-ball screen: the SportVU screen detector (`plays/screens.py`) unchanged, on the
