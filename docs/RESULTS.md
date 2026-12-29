@@ -24,10 +24,40 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 | Usable possessions, three Unifacisa home games, after the overtime and second-colour fixes — **one arena only** | same definition and gate | **44 of 180: gate met** (g1 20 of 60 / g5 15 of 65 / g6 9 of 55). Opponents: Brasília 9, Botafogo 10, Paulistano 6 (was 0). g6 Unifacisa drops 12 → 9 because the old labels counted Paulistano players as Unifacisa. Coverage, not accuracy (clip review pending) | three whole broadcasts, ball model `ball_c` | 2026-12-21 | this PR |
 | Clip review, g1 — **one arena only**; 30 random Unifacisa half-court possessions, Simon's answers | id jumps; ball holder right; attacking team right; START and END within about 2 s | **0.9 jumps per possession** (0.44 per 10 s of play, 12 clips without one); **ball holder 80 of 85, 94%** (87–97%; held 64/68, in the air 16/17, 5 unclear); **team 30 of 30**; **boundaries 17 of 30, 57%** (39–73%): 4 start wrong, 9 end wrong, 2 both | 30 clips, `scripts/clip_review.py score --game-id g1` | 2026-12-23 | this PR |
 | Possession ends after a side change, g1 — **one arena only**; automatic re-check against the clip review, no new answers | the 8 wrong ends cut by a side change; the 17 clips Simon passed; whole-game points and usable counts | **7 of 8 ends moved earlier**, by 2.5–6.2 s of live play, each now within 2 s of the new shot clock starting (the 8th: no shot-clock start in the 10 s window). **16 of 17 passed clips unchanged** (within 1 s); one (c26) moved 4.2 s the same way. Points unchanged in all three games. Usable Unifacisa **21 / 15 / 9 = 45, gate met**. Boundaries after the fix *estimated* (not re-judged) at 22–23 of 30 | g1 review answers, three whole broadcasts | 2026-12-24 | this PR |
+| Action detection (milestone 3), g1 — **one arena only**; **test split**, scored once, pre-registered | precision / recall / F1 within 1.0 s vs Simon's taps (Wilson 95% CI), all five types pooled; per type in the note | **all 20 test possessions: P 0.42 (0.26–0.59), R 0.29 (0.18–0.43), F1 0.34** (13 of 45 taps, 31 detections); screens (P+O as one type) P 0.50, R 0.26, F1 0.34. **5 usable possessions: P 0.73 (0.43–0.90), R 0.57 (0.33–0.79), F1 0.64** (8 of 14). Tune split (10, used to set thresholds, not a result): F1 0.51 | 20 hand-tapped test possessions, `scripts/tap_actions.py score --split test` | 2026-12-29 | d344d40 |
 | Coverage on NBB (end-to-end) | accuracy | – | 30 hand-checked PnRs | | |
 
 ## Notes (not metrics)
 
+- 2026-12-29, **milestone 3 action detectors: tuned on 10, scored once on 20 (g1, one arena).**
+  - *Detectors* (`plays/actions.py`, `configs/actions.yaml`, commit d344d40). Pick-and-roll and
+    off-ball screen: the SportVU screen detector (`plays/screens.py`) unchanged, on the
+    possession tracks resampled to 25 Hz (`tracking/video_views.py`), ball at the holder. Video
+    positions jitter, so the screener may move up to 2.0 m/s (SportVU 1.0) and speeds are
+    smoothed over 0.5 s. Handoff: the ball goes from one attacker to another within 0.5 s while
+    they stand within 1.5 m. Cut: an attacker without the ball runs ≥ 3.5 m/s for ≥ 0.6 s,
+    ≥ 2.5 m closer to the rim, ending within 6 m of it, and not around a screen. Isolation:
+    the holder (ball ≥ 1.5 s) drives ≥ 2 m/s from within 9 m of the rim, ≥ 1.5 m closer in 1 s,
+    every teammate ≥ 4 m away, no screen for the holder within 2 s. No time shift.
+  - *Tuning, tune split only.* A grid of 144, then 256 settings (`scripts/detect_actions.py
+    tune`); ties kept the SportVU value. Changes that held up: screener speed 2.0, cut speed
+    3.5, isolation within 9 m of the rim (removed 5 of 5 false isolations, but also left no
+    isolation found among the tune possessions). A rule that a run starting next to the holder
+    is a roll, not a cut, changed nothing and was dropped. Time shifts did not help (best
+    pick-and-roll shift −0.25 s gained one match, against a reaction delay): none used. The
+    tune split had no handoff and one isolation, so those two rules are set from the
+    definitions, not tuned. Tune result: 9 of 21 taps, 14 detections, F1 0.51.
+  - *Test, once* (guard `action_tap_test_scored.json`: commit d344d40, detections sha256
+    `0c363eec34afc70e…`). All 20: pick-and-roll 4 of 17 taps (5 detections, P 0.80, R 0.24);
+    off-ball screen 4 of 14 (11, P 0.36, R 0.29); handoff 1 of 3 (3); cut 3 of 6 (9, P 0.33,
+    R 0.50); isolation 1 of 5 (3). Usable 5: pick-and-roll 3 of 7 (3 detections, all right),
+    off-ball screen 3 of 4 (6), handoff 1 of 1, isolation 1 of 1, cut 0 of 1 (0).
+  - *Reading.* Detections are mostly right when they fire on possessions with good tracking
+    (usable: 8 of 11 right), but most actions are missed: recall 0.29 overall, 0.24 for ball
+    screens. The tune-to-test drop (F1 0.51 → 0.34) is within the noise of 21 and 45 taps but
+    also a sign of fitting a small set. The tracks, not the rules, limit recall on the
+    non-usable possessions (missing attackers, wrong ids at the screen). Per-type intervals for
+    handoff and isolation (3 and 5 taps) are too wide to read.
 - 2026-12-28, **milestone 3 reference tapped (g1, one arena).** All 30 possessions saved
   (`data/labels/g1/action_tap.jsonl`, local), 43 min of tapping, no detector output seen. 70
   taps: 25 pick-and-roll, 25 off-ball screen, 11 cut, 6 isolation, 3 handoff; 4 possessions
