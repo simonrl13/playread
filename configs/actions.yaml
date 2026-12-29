@@ -1,0 +1,55 @@
+# Milestone 3 action detectors on video possessions (plays/actions.py). Meters / seconds.
+# Screens reuse plays/screens.py; values here override configs/screens.yaml for video.
+# Tuned on the 10 tune possessions of g1 only (docs/RESULTS.md, pre-registration 2026-12-24).
+smoothing_frames: 13           # speeds for cuts and drives (25 Hz)
+holder:
+  max_dist: 1.0
+  max_z: 2.5
+screens:
+  smoothing_frames: 13
+  screener:
+    max_speed: 2.0               # video speeds jitter (SportVU 1.0)
+    max_dist_to_screenee_defender: 1.5
+    max_dist_to_rim: 11.0
+    min_dist_to_rim: 3.0
+  screenee:
+    max_dist_to_screener: 2.5
+    min_speed: 1.0
+    pass_window_s: 0.75
+  event:
+    min_frames: 3
+    max_gap_frames: 3
+    dedupe_s: 1.5
+    live_ball_only: true
+  defender_matching:
+    w_offense: 0.62
+    w_ball: 0.11
+    w_rim: 0.27
+    smooth_frames: 13
+    pre_screen_lag_s: 0.5
+  on_ball:
+    holder_window_s: 0.5
+    min_hold_fraction: 0.6
+    min_dist_to_rim: 4.5
+handoff:                       # no handoff among the tune taps: set from docs/TAPPING.md, untuned
+  max_gap_s: 0.5
+  max_dist: 1.5
+  min_hold_s: 0.2
+cut:
+  min_speed: 3.5
+  min_s: 0.6
+  min_closer_m: 2.5
+  max_end_rim_m: 6.0
+  min_x: 0.0
+  screen_s: 1.0
+  dedupe_s: 2.0
+isolation:                     # one isolation among the tune taps: effectively untuned
+  min_hold_s: 1.5
+  min_space_m: 4.0
+  space_s: 1.0
+  min_speed: 2.0
+  min_closer_m: 1.5
+  screen_s: 2.0
+  max_rim_m: 9.0               # drive starts this close to the rim (not bringing it up)
+  once_per_hold: true
+shift_s: {}                    # per type, seconds added to the reported time

@@ -24,12 +24,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import cv2
-import numpy as np
 import pandas as pd
 
 from playread.labeling.review import serve_review
+from playread.labeling.schema import LabelError
 from playread.labeling.store import LabelStore
-from playread.labeling.taps import MODE, TapApp, clip_to_video, draw_tap_set, score_taps
+from playread.labeling.taps import (
+    MODE,
+    TapApp,
+    draw_tap_set,
+    score_taps,
+    split_rows,
+)
 
 SEED, N, N_TUNE = 20261224, 30, 10
 
@@ -147,27 +153,10 @@ def cmd_score(a) -> None:
         if git("status", "--porcelain"):
             raise SystemExit("commit the frozen detector and config first (working tree not clean)")
     pred = pd.read_parquet(a.pred)
-    rows, usable, missing = [], [], []
-    for c in man["clips"]:
-        if c["split"] != a.split:
-            continue
-        if c["key"] not in taps:
-            missing.append(c["key"])
-            continue
-        seg = c["segments"]
-        tap = [
-            {"type": x["type"], "t": clip_to_video(x["t"], seg)}
-            for x in taps[c["key"]]["labels"]["taps"]
-        ]
-        d = pred[pred["possession_id"] == c["possession_id"]]
-        inside = np.zeros(len(d), bool)
-        for _, v0, n in seg:
-            inside |= (d["t"] >= v0) & (d["t"] <= v0 + n)
-        det = d[inside][["type", "t"]].to_dict("records")
-        rows.append({"taps": tap, "detections": det})
-        usable.append(c["usable"])
-    if missing:
-        raise SystemExit(f"not tapped yet: {missing}")
+    try:
+        rows, usable = split_rows(man["clips"], taps, pred, a.split)
+    except LabelError as e:
+        raise SystemExit(str(e)) from None
     # all drawn possessions, and the usable ones among them, in the same (single) run
     res = dict(
         all_possessions=score_taps(rows, a.window),
