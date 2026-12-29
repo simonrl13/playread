@@ -151,3 +151,38 @@ def test_video_possession_view_resamples_and_puts_the_ball_with_the_holder():
     assert np.nanmin(v.off[..., 0]) > 0  # offense attacks -x, normalized to +x
     assert abs(np.diff(v.t).mean() - 1 / 25) < 1e-6
     assert np.allclose(v.ball[:, :2], v.off[:, 0], equal_nan=True)  # ball with A
+
+
+def test_video_view_of_two_live_stretches_sharing_a_boundary_frame():
+    rows = []
+    for part, ts in (
+        (0, np.round(np.arange(0, 1.51, 0.1), 4)),
+        (1, np.round(np.arange(1.5, 3.0, 0.1), 4)),
+    ):
+        for ti in ts:
+            for team, side in (("team_light", 1.0), ("team_dark", -1.0)):
+                for j, name in enumerate("ABCDE"):
+                    rows.append(
+                        (
+                            int(ti * 30),
+                            ti,
+                            f"{team}:{name}",
+                            team,
+                            -(3.0 + j) * side,
+                            float(j),
+                            7,
+                            part,
+                        )
+                    )
+    rep = pd.DataFrame(
+        rows, columns=["frame", "t", "player", "team_id", "x", "y", "possession_id", "part"]
+    )
+    hold = rep[rep["player"] == "team_light:A"][["frame", "t", "possession_id", "part"]].assign(
+        state="held", player="team_light:A"
+    )
+    poss = pd.Series(
+        {"possession_id": 7, "offense": "team_light", "defense": "team_dark", "side": -1}
+    )
+    v = possession_view(rep, hold, poss, NBA, "g")
+    assert len(np.unique(v.frames)) == len(v.frames)
+    assert np.allclose(v.ball[:, :2], v.off[:, 0], equal_nan=True)

@@ -112,7 +112,7 @@ Much of this repo is written with Claude Code. Before merging:
 ## Data, rights and privacy
 - **Derived footage on this machine:** scorebug crops (`clock/bug_crops.npz`), small player crops
   (`appearance/`), the ball yes/no pictures (`ball_check/*.jpg`) and the review and tapping
-  clips (`clip_review/*.mp4`, `action_tap/*.mp4`), all under `data/interim/cv/<id>/`; ball training sets under
+  clips (`clip_review/*.mp4`, `action_tap/*.mp4`), all under `data/interim/cv/<id>/` (a multi-game tapping set uses `data/interim/cv/<set>/`); ball training sets under
   `data/interim/datasets/`
   (gitignored). Same rules as the broadcasts: never committed, never uploaded.
 - **League site (lnb.com.br): no automated access.** Its robots.txt excludes AI crawlers. A few

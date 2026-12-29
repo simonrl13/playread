@@ -12,6 +12,12 @@ Start it (the same command resumes):
 uv run --no-sync python scripts/tap_actions.py tap --dir data/interim/cv/Yft3KKokLs4 --game-id g1
 ```
 
+Fresh test set (20 possessions of games A and B, 2026-12-29), same keys and rules:
+
+```
+uv run --no-sync python scripts/tap_actions.py tap --dir data/interim/cv/m3_fresh --game-id m3_fresh
+```
+
 Open the link it prints. Press a key **at the moment** of each action by the attacking team
 (Unifacisa, in white), anywhere in the clip including the 2 s before and after. Enter saves
 and moves on.
