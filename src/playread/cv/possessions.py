@@ -23,6 +23,7 @@ from playread.tracking.clock_possessions import (
     score_events,
 )
 from playread.tracking.lineup import LineupConfig, possession_lineups
+from playread.tracking.recover import RecoverConfig, recover_lineups
 from playread.tracking.repair import RepairConfig, repair_players
 from playread.tracking.usable import UsableConfig, usable_table
 
@@ -36,6 +37,7 @@ class VideoPossessionConfig:
     foot_raise: float = 0.055  # foot point of the tracking run (configs/foot_error.yaml)
     clock: ClockPossessionConfig = field(default_factory=ClockPossessionConfig)
     lineup: LineupConfig = field(default_factory=LineupConfig)
+    recover: RecoverConfig = field(default_factory=RecoverConfig)
     repair: RepairConfig = field(default_factory=RepairConfig)
     ball: BallPathConfig = field(default_factory=BallPathConfig)
     usable: UsableConfig = field(default_factory=UsableConfig)
@@ -75,15 +77,20 @@ def track_possessions(
     frames: pd.DataFrame,
     people: pd.DataFrame,
     cfg: VideoPossessionConfig,
+    boxes: pd.DataFrame | None = None,
 ) -> dict[str, pd.DataFrame]:
     """players: output of cv.run.assemble_players; balls: frame, conf, box; people: frame, box
     of every person detected, players included; frames: every
-    processed frame (frame, t). -> lineups (seen players, with boxes), repaired (gaps filled,
-    smoothed), holders (frame, state, player, p) and usable (one row per possession)."""
+    processed frame (frame, t); boxes: every player detection (frame, x, y, box), for the
+    gaps of the lineup (tracking/recover; skipped when None). -> lineups (seen players, with
+    boxes), repaired (gaps filled, smoothed), holders (frame, state, player, p) and usable
+    (one row per possession)."""
     q = players.assign(
         entity_id=players["stitched_id"].astype(str), team_id=players["team_vote"].map(TEAM_NAMES)
     )
     lineups = possession_lineups(q, poss, cfg.lineup)
+    if boxes is not None:
+        lineups = recover_lineups(lineups, boxes, poss, frames, cfg.recover)
     by_id = poss.set_index("possession_id")
     holders, repaired = [], []
     for (pid, part), g in lineups.groupby(["possession_id", "part"]):

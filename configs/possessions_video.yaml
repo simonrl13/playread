@@ -27,6 +27,14 @@ lineup:
   duplicate_share: 0.7
   min_fragment_s: 0.3
   split_gap_s: 0.35
+recover:                 # leftover boxes into lineup gaps (tracking/recover.py)
+  enabled: true
+  max_gap_s: 2.0
+  max_extend_s: 1.0
+  base_radius_m: 0.75
+  speed_m_s: 3.0
+  max_radius_m: 2.0
+  ambiguity_m: 0.3
 repair:
   max_fill_s: 2.0
   smooth_s: 0.3
