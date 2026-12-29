@@ -30,6 +30,27 @@ Only numbers in this file go on the résumé / README / LinkedIn. Record date, d
 
 ## Notes (not metrics)
 
+- 2026-12-29, **pre-registration: fresh milestone 3 test set (games A and B, one arena),
+  fixed before any tapping.** The first test split (g1) is spent: scored once (F1 0.34) and
+  not scored again. The tracking changed since (gap recovery), so the detectors get a new set.
+  - *Draw.* Seed 20261229 over the 118 Unifacisa half-court possessions of g5 (A, Botafogo,
+    63) and g6 (B, Paulistano, 55), as built with gap recovery (`poss.parquet` sha256 g5
+    `48fbdaf23e65b5ec…`, g6 `ac5d2479aa96fc53…`); manifest
+    `data/labels/m3_fresh/action_tap_manifest.json` (local), sha256 `5c73c894d5bfe051…`.
+    **All 20 are test, no tune split: nothing is tuned on A or B.** g5: 10, 35, 72, 78, 119,
+    121, 140. g6: 3, 5, 11, 17, 50, 54, 58, 79, 87, 96, 100, 118, 124. Usable among them: 6
+    (g5 2, g6 4). Clips shuffled across the two games, 416 s in all.
+  - *Detectors, frozen.* `plays/actions.py` and `configs/actions.yaml` as tuned on the g1 tune
+    split (d344d40), on tracks with gap recovery (`configs/possessions_video.yaml` as merged
+    with this note). No change to detectors, their config or the tracking before the score.
+    Detections are produced from the merged commit with `scripts/detect_actions.py run --set
+    m3_fresh` and scored once with `scripts/tap_actions.py score --game-id m3_fresh --split
+    test` (refuses a dirty tree and a second run; records commit and detections hash).
+  - *Scoring.* Unchanged from the 2026-12-24 pre-registration: same five types, 1.0 s window
+    (inclusive), one to one, closest pairs first, double presses and double detections within
+    1.0 s merged; precision, recall, F1 with Wilson 95% intervals per type, pooled and for
+    "screen"; all 20 and the usable ones, in one run. No pass mark. Simon taps without seeing
+    any detector output, by docs/TAPPING.md including the rulings of 2026-12-28.
 - 2026-12-29, **tracking at screen moments: diagnosis and gap recovery (g1, one arena).**
   The 20 test possessions of the first draw are spent: they are left out of everything here
   and will not be scored again.

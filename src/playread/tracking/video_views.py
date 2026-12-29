@@ -34,6 +34,8 @@ def possession_view(
     )
     parts = [resample_25hz(g) for _, g in r.groupby("part")]
     t25 = pd.concat([p for p in parts if len(p)], ignore_index=True) if parts else r.iloc[0:0]
+    # two live stretches can share their boundary frame on the 25 Hz grid: keep one row
+    t25 = t25.drop_duplicates(["frame", "entity_id"])
     if t25.empty:
         return None
     h = holders[holders["possession_id"] == pid].rename(columns={"player": "holder"})

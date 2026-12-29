@@ -180,7 +180,8 @@ def score_taps(possessions: list[dict], window_s: float = 1.0) -> dict:
 
 def split_rows(clips: list[dict], taps: dict, pred, split: str) -> tuple[list[dict], list[bool]]:
     """Scoring input for one split: per drawn possession, the taps in video time and the
-    detections (pred: possession_id, type, t in video time) inside the clip's live stretches.
+    detections (pred: possession_id, type, t in video time; and game_id when the clips come
+    from several games) inside the clip's live stretches.
     -> (rows for score_taps, usable flag per row). Raises LabelError if a clip isn't tapped."""
     rows, usable, missing = [], [], []
     for c in clips:
@@ -195,6 +196,10 @@ def split_rows(clips: list[dict], taps: dict, pred, split: str) -> tuple[list[di
             for x in taps[c["key"]]["labels"]["taps"]
         ]
         d = pred[pred["possession_id"] == c["possession_id"]]
+        if "game_id" in c:
+            if "game_id" not in pred:
+                raise LabelError("clips come from several games: pred needs a game_id column")
+            d = d[d["game_id"] == c["game_id"]]
         inside = np.zeros(len(d), bool)
         for _, v0, n in seg:
             inside |= ((d["t"] >= v0) & (d["t"] <= v0 + n)).to_numpy()

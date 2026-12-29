@@ -146,7 +146,9 @@ the team's own calls.
       precision / recall within 1 s on 30 hand-tapped possessions (10 tune, 20 test; go
       2026-12-24, scoring pre-registered in RESULTS.md, tapping: docs/TAPPING.md). Measured
       2026-12-29: test F1 0.34 (P 0.42, R 0.29) on all 20, 0.64 on the 5 usable ones; low
-      recall, see RESULTS.md.
+      recall, see RESULTS.md. That test set is spent. Tracking at screens improved (gap
+      recovery); a fresh pre-registered set of 20 from games A and B is scored once after
+      tapping. **M4 waits for that score.**
 - [ ] **M4 play names** from formation + order of actions: Horns, Spain pick-and-roll, high
       pick-and-roll, side pick-and-roll, pick-and-pop, handoff action, floppy / off-ball screens,
       post-up, isolation, give-and-go / cut, 5-out motion, other, can't tell. Metric: agreement

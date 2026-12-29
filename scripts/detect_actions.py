@@ -7,6 +7,10 @@
     uv run --no-sync python scripts/detect_actions.py tune --dir data/interim/cv/Yft3KKokLs4 \
         --game-id g1
 
+    # a multi-game set (scripts/tap_actions.py render-set): its manifest names the games
+    uv run --no-sync python scripts/detect_actions.py run --set m3_fresh \
+        --out data/interim/cv/m3_fresh/actions/pred.parquet
+
 Thresholds: configs/actions.yaml. The test split is scored once with
 `scripts/tap_actions.py score --split test` after the config is committed.
 """
@@ -58,6 +62,17 @@ def detect(vs: dict, cfg: ActionConfig) -> pd.DataFrame:
 
 def cmd_run(a) -> None:
     cfg = from_dict(ActionConfig, load_yaml(a.config))
+    if a.set:
+        man = manifest(a.set)
+        out = []
+        for gid, g in man["games"].items():
+            ids = [c["possession_id"] for c in man["clips"] if c["game_id"] == gid]
+            out.append(detect(views(Path(g["dir"]), ids, gid), cfg).assign(game_id=gid))
+        pred = pd.concat(out, ignore_index=True)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        pred.to_parquet(a.out, index=False)
+        print(f"{len(pred)} actions in {len(man['clips'])} possessions -> {a.out}")
+        return
     if a.all:
         ids = pd.read_parquet(a.dir / "possessions" / "poss.parquet")["possession_id"].tolist()
     elif a.ids:
@@ -133,7 +148,8 @@ def cmd_tune(a) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("cmd", choices=["run", "tune"])
-    ap.add_argument("--dir", type=Path, required=True)
+    ap.add_argument("--dir", type=Path)
+    ap.add_argument("--set", help="multi-game set name (run)")
     ap.add_argument("--game-id", default="g1")
     ap.add_argument("--config", type=Path, default=CONFIG)
     ap.add_argument("--ids")

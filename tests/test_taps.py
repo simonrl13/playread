@@ -82,3 +82,46 @@ def test_scores_per_type_pooled_and_screen():
     assert (s["all"]["tp"], s["all"]["taps"], s["all"]["detections"]) == (1, 2, 4)
     assert s["screen"]["tp"] == 1 and s["screen"]["recall"] == 1.0
     assert math.isnan(s["isolation"]["precision"]) and math.isnan(s["isolation"]["recall"])
+
+
+def test_split_rows_keeps_games_apart_in_a_multi_game_set():
+    import pandas as pd
+
+    from playread.labeling.taps import split_rows
+
+    clips = [
+        {
+            "key": "t00",
+            "possession_id": 5,
+            "game_id": "g5",
+            "split": "test",
+            "segments": [[0.0, 100.0, 10.0]],
+            "usable": True,
+        },
+        {
+            "key": "t01",
+            "possession_id": 5,
+            "game_id": "g6",
+            "split": "test",
+            "segments": [[0.0, 200.0, 10.0]],
+            "usable": False,
+        },
+    ]
+    taps = {k: {"labels": {"taps": [{"type": "cut", "t": 1.0}]}} for k in ("t00", "t01")}
+    pred = pd.DataFrame(
+        {
+            "game_id": ["g5", "g6"],
+            "possession_id": [5, 5],
+            "type": ["cut", "cut"],
+            "t": [101.0, 150.0],
+        }
+    )
+    rows, usable = split_rows(clips, taps, pred, "test")
+    assert [len(r["detections"]) for r in rows] == [1, 0]  # g6's t=150 is outside its clip
+    assert usable == [True, False]
+    try:
+        split_rows(clips, taps, pred.drop(columns="game_id"), "test")
+    except Exception as e:  # noqa: BLE001
+        assert "game_id" in str(e)
+    else:
+        raise AssertionError("a multi-game set needs game_id in pred")

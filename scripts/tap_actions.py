@@ -11,6 +11,15 @@
     #    the test split can be scored once only, after tuning on the 10 is frozen
     uv run --no-sync python scripts/tap_actions.py score --game-id g1 --split tune --pred <file>
 
+A fresh test set over several games (one manifest and answer store for the set):
+
+    uv run --no-sync python scripts/tap_actions.py render-set --set m3_fresh \
+        --games g5:data/interim/cv/dtcHtzfk8Ms,g6:data/interim/cv/3-JkZlh2mOY
+    uv run --no-sync python scripts/tap_actions.py tap --dir data/interim/cv/m3_fresh \
+        --game-id m3_fresh
+    uv run --no-sync python scripts/tap_actions.py score --game-id m3_fresh --split test \
+        --pred <file with game_id, possession_id, type, t>
+
 Keys and definitions: docs/TAPPING.md. Scoring, fixed before tapping: docs/RESULTS.md.
 """
 
@@ -38,6 +47,7 @@ from playread.labeling.taps import (
 )
 
 SEED, N, N_TUNE = 20261224, 30, 10
+SET_SEED, SET_N = 20261229, 20  # fresh test set (2026-12-29): all test, no tune
 
 
 def sha256(p: Path) -> str:
@@ -137,6 +147,81 @@ def cmd_render(a) -> None:
     print(f"manifest: {man}")
 
 
+def cmd_render_set(a) -> None:
+    """Draw `SET_N` attacking half-court possessions of `--team` from several games (all of
+    them test) and render their clips into data/interim/cv/<set>/action_tap."""
+    games = dict(g.split(":", 1) for g in a.games.split(","))
+    out, man = Path("data/interim/cv") / a.set / "action_tap", manifest_path(a.set)
+    if man.exists() and not a.force:
+        raise SystemExit(f"{man} exists: the draw is fixed (--force only before any tapping)")
+    pool, info = [], {}
+    for k, (gid, d) in enumerate(games.items()):
+        src = Path(d) / "possessions"
+        u = pd.read_parquet(src / "usable.parquet")
+        ids = u.loc[u["half_court"] & (u["offense"] == a.team), "possession_id"].astype(int)
+        pool += [k * 100000 + i for i in ids]
+        info[gid] = dict(
+            dir=str(Path(d).as_posix()),
+            pool=int(len(ids)),
+            poss_sha256=sha256(src / "poss.parquet"),
+            usable=set(u.loc[u["half_court"] & u["usable"], "possession_id"].astype(int)),
+            poss=pd.read_parquet(src / "poss.parquet").set_index("possession_id"),
+        )
+    gids = list(games)
+    draw = draw_tap_set(pool, SET_N, 0, SET_SEED)
+    out.mkdir(parents=True, exist_ok=True)
+    clips = []
+    caps = {
+        g: cv2.VideoCapture(str(Path("data/raw/video") / Path(info[g]["dir"]).name / "full.mp4"))
+        for g in gids
+    }
+    for dr in draw:
+        gid, pid = gids[dr["possession_id"] // 100000], dr["possession_id"] % 100000
+        cap = caps[gid]
+        parts = json.loads(info[gid]["poss"].loc[pid, "parts"])
+        key = f"t{dr['order']:02d}"
+        dur, seg = render_plain(
+            cap, cap.get(cv2.CAP_PROP_FPS), parts, out / f"{key}.mp4", (1280, 720), a.margin
+        )
+        clips.append(
+            dict(
+                possession_id=int(pid),
+                game_id=gid,
+                split="test",
+                order=dr["order"],
+                key=key,
+                duration_s=round(dur, 3),
+                segments=seg,
+                usable=pid in info[gid]["usable"],
+            )
+        )
+        print(f"{key} {gid} {dur:.0f} s", flush=True)
+    (out / "clips.json").write_text(
+        json.dumps([dict(key=c["key"], duration_s=c["duration_s"]) for c in clips], indent=1)
+    )
+    man.parent.mkdir(parents=True, exist_ok=True)
+    games_rec = {
+        g: {k: v for k, v in i.items() if k not in ("usable", "poss")} for g, i in info.items()
+    }
+    man.write_text(
+        json.dumps(
+            dict(
+                created=datetime.now(UTC).isoformat(timespec="seconds"),
+                seed=SET_SEED,
+                n=SET_N,
+                n_tune=0,
+                team=a.team,
+                margin_s=a.margin,
+                games=games_rec,
+                pool=len(pool),
+                clips=clips,
+            ),
+            indent=1,
+        )
+    )
+    print(f"manifest: {man}")
+
+
 def cmd_tap(a) -> None:
     clips = json.loads((a.dir / "action_tap/clips.json").read_text())
     serve_review(TapApp(clips, a.dir / "action_tap", LabelStore(a.game_id), a.labeler), a.port)
@@ -176,7 +261,9 @@ def cmd_score(a) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("cmd", choices=["render", "tap", "score"])
+    ap.add_argument("cmd", choices=["render", "render-set", "tap", "score"])
+    ap.add_argument("--set", help="name of a multi-game set (render-set)")
+    ap.add_argument("--games", help="game_id:dir,game_id:dir (render-set)")
     ap.add_argument("--dir", type=Path)
     ap.add_argument("--video", type=Path)
     ap.add_argument("--game-id", default="g1")
@@ -189,7 +276,8 @@ def main() -> None:
     ap.add_argument("--pred", type=Path)
     ap.add_argument("--window", type=float, default=1.0)
     a = ap.parse_args()
-    {"render": cmd_render, "tap": cmd_tap, "score": cmd_score}[a.cmd](a)
+    cmds = {"render": cmd_render, "render-set": cmd_render_set, "tap": cmd_tap}
+    (cmds | {"score": cmd_score})[a.cmd](a)
 
 
 if __name__ == "__main__":
