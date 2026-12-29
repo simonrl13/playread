@@ -176,3 +176,30 @@ def score_taps(possessions: list[dict], window_s: float = 1.0) -> dict:
             )
         )
     return {k: v.scores() for k, v in per.items()} | {"possessions": len(possessions)}
+
+
+def split_rows(clips: list[dict], taps: dict, pred, split: str) -> tuple[list[dict], list[bool]]:
+    """Scoring input for one split: per drawn possession, the taps in video time and the
+    detections (pred: possession_id, type, t in video time) inside the clip's live stretches.
+    -> (rows for score_taps, usable flag per row). Raises LabelError if a clip isn't tapped."""
+    rows, usable, missing = [], [], []
+    for c in clips:
+        if c["split"] != split:
+            continue
+        if c["key"] not in taps:
+            missing.append(c["key"])
+            continue
+        seg = c["segments"]
+        tap = [
+            {"type": x["type"], "t": clip_to_video(x["t"], seg)}
+            for x in taps[c["key"]]["labels"]["taps"]
+        ]
+        d = pred[pred["possession_id"] == c["possession_id"]]
+        inside = np.zeros(len(d), bool)
+        for _, v0, n in seg:
+            inside |= ((d["t"] >= v0) & (d["t"] <= v0 + n)).to_numpy()
+        rows.append({"taps": tap, "detections": d[inside][["type", "t"]].to_dict("records")})
+        usable.append(bool(c["usable"]))
+    if missing:
+        raise LabelError(f"not tapped yet: {missing}")
+    return rows, usable
